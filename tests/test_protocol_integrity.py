@@ -89,5 +89,19 @@ def test_v03_experiment_phase_invariants() -> None:
     assert "工程自主权与科学决策权严格分离" in agents and "Inspect-Only" in agents
     assert "严禁未经用户明确授权直接在宿主本机" in s5
     assert "stage6_exp_conventions.md" in s6 and "figure_plan.md" in s6 and "Derived Views" in s6
-    assert "test_claims.py" in s7a and "worst_case_peak_vram_gb" in s7a and "remote_gpu.py exec" in s7a
-    assert "run_matrix.py" in s7b and "exp_dashboard.py" in s7b and "audit_exp.py" in s7b and "invalidate" in s7b
+    assert (
+        "test_claims.py" in s7a
+        and "worst_case_peak_vram_gb" in s7a
+        and "remote_gpu.py exec" in s7a
+        and "Vertical Slice" in s7a
+        and "Debugging Protocol" in s7a
+        and "audit_lock.json" in s7a
+    )
+    assert (
+        "run_matrix.py" in s7b
+        and "--require-audit-lock" in s7b
+        and "Blast Radius" in s7b
+        and "exp_dashboard.py" in s7b
+        and "audit_exp.py" in s7b
+        and "invalidate" in s7b
+    )

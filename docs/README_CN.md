@@ -7,7 +7,7 @@
 </h3>
 
 <p align="center">
-  <a href="../pyproject.toml"><img src="https://img.shields.io/badge/Version-v0.3.1-0ea5e9?style=flat-square" alt="Version 0.3.1"></a>
+  <a href="../pyproject.toml"><img src="https://img.shields.io/badge/Version-v0.3.2-0ea5e9?style=flat-square" alt="Version 0.3.2"></a>
   <a href="../LICENSE"><img src="https://img.shields.io/badge/License-MIT-f59e0b?style=flat-square" alt="MIT License"></a>
   <a href="https://www.python.org/"><img src="https://img.shields.io/badge/Python-3.10%2B-3776AB?style=flat-square&logo=python&logoColor=white" alt="Python 3.10+"></a>
   <a href="../pyproject.toml"><img src="https://img.shields.io/badge/Core_Deps-零第三方依赖_(纯标准库)-10b981?style=flat-square" alt="Zero Core Dependencies"></a>
@@ -41,13 +41,14 @@
 | **🧭 零盲区文献召回** | `cite_graph.py` 融合 S2 + OpenAlex **三桶时间均衡**、本地 `.bib` 二跳共引雷达（`--scan-bib`）与零延迟 arXiv 流（`--arxiv-recent`）。 | 杜绝漏检 0 引用最新撞车预印本、OpenReview 论文与负面反证研究。 |
 | **🪒 奥卡姆反拼盘 + 独立盲审** | 严控核心机制在 **1–2 个紧耦合原语**，剥离 `Baseline-Clean` 修 Bug，由零历史包袱 `Critical Reviewer` 跑级联 Python 仿真反证。 | 终结“4 个缺陷焊 4 个补丁”的缝合怪与主窗口确认偏误护短。 |
 | **🧪 算力前置确认的 `Gate 0`** | 开跑前强制确认算力（绝不擅占宿主本机），用 1–3 小时受控先导实验（`05_pilot_report.md`）验证生死并做实战减法。 | 防止在未验证核心假设前盲目烧掉上百卡时跑全套大表。 |
-| **🛡️ 四维资源护栏 + 终锁盲审** | 模块化插件解耦代码（告别千行大泥球），兜底 `GPU VRAM + CPU RAM + 磁盘 + /tmp 内存盘`，真机全分支 2 步冒烟定型后再做**终锁代码盲审**。 | 杜绝阉割版基线、OOM 乱砍 `batch_size` 改坏等价性、后期爆内存及“改 A 坏 B”次生 Bug。 |
-| **📊 零 Token 实时看板与保真审计** | 本地 Web 看板 `exp_dashboard.py` 实时追踪远端进度与显卡状态（0 Token 消耗），严守**在线实验只读红线**，配套 `audit_exp.py` 审计。 | 消除高频定时器刷爆上下文、未经授权擅杀在线实验与画图硬编码假数字。 |
+| **🛡️ 纵向切片 + 状态化审计锁** | 三步纵向切片开发（最小闭环先行）、四维护栏（`VRAM + CPU RAM + 磁盘 + /tmp 内存盘`）、最小复现排障熔断，以及绑定文件 SHA-256 的 `audit_lock.json` 执行锁。 | 杜绝一次性盲写千行代码、15 分钟慢速试错死循环、先审后改脱审上线及队列中途串版。 |
+| **📊 零 Token 实时看板与保真审计** | 本地 Web 看板 `exp_dashboard.py` 实时追踪远端进度与显卡状态（0 Token 消耗），配套 `remote_gpu.py push` 运行态防覆盖保护与 `audit_exp.py` 审计。 | 消除高频定时器刷爆上下文、未经授权擅杀/覆盖在线实验与画图硬编码假数字。 |
 
 ---
 
 ## 🔥 版本动态
 
+- **`v0.3.2` — 纵向切片编码、最小复现熔断与状态化代码哈希审计锁**：新增 Stage 7A 三步纵向切片（Tracer-Bullet）编码顺序、秒级最小复现优先排障与连续失败“三振柔性升级”熔断机制、`run_matrix.py lock` 状态化代码指纹锁（`audit_lock.json` + 爆炸半径分级增量复核 + 队列运行期防篡改校验），以及 `remote_gpu.py push` 在线任务运行态防误覆盖保护。
 - **`v0.3.1` — 实战加固与零 Token 实时看板版**：基于真实大模型实验全流程复盘，新增 Stage 6 独立《前人实验设置核查报告》子智能体（`stage6_exp_conventions.md`）、`remote_gpu.py exec` 免引号转义同步执行与 `/tmp` `tmpfs` 自动隔离、模块化代码解耦规范、调整至性能优化定型后的**终锁代码盲审**、在线实验**只读诊断红线**、按需可选时间估算指南，以及零 Token 本地实时看板 [`exp_dashboard.py`](../scripts/exp_dashboard.py)。
 - **`v0.3.0` — 实验先导、设计与保真执行闭环（Stage 5 → 7B）**：新增 `Gate 0` 先导定型、“一跑多切”实验与双轨图表规划（`figure_plan.md`）、条件等价显存适配、多卡只增账本队列 [`run_matrix.py`](../scripts/run_matrix.py) 与确定性审计器 [`audit_exp.py`](../scripts/audit_exp.py)。
 - **`v0.2.0` — Idea 阶段深度加固版**：升级三桶时间均衡引文网、`--scan-bib` 二跳雷达、`--arxiv-recent`、`--before-date` 历史回测锁、奥卡姆极简预算与跨模块级联数值反证。
@@ -139,8 +140,8 @@ flowchart TB
 | :--- | :--- | :--- | :--- |
 | **阶段 5**<br/>`Gate 0` 先导定型 | [`exp-stage5-pilot`](../skills/exp-stage5-pilot/SKILL.md) | `⏸️` **前置确认先导算力**（绝不擅跑宿主本机）。经 `remote_gpu.py` 执行单测、15 秒吞吐标定与 1–3h 受控先导验证。`⏸️` **拍板 `GO / SIMPLIFY / PIVOT`**。 | `05_pilot_report.md` |
 | **阶段 6**<br/>审计驱动实验设计 | [`exp-stage6-design`](../skills/exp-stage6-design/SKILL.md) | 派子智能体深挖锚点论文 `.tex + repo` 产出《前人实验设置核查报告》（样本规模/同行卡数/主副模型分工）；白话导读 + 拆分**跑卡批次**与**零算力切片**；双轨图表说明书 `figure_plan.md`；按需可选估时。`⏸️` **协商算力与范围**。 | `06_exp_plan.md`<br/>`figures/figure_plan.md`<br/>`exp_manifest.json` |
-| **阶段 7A**<br/>四维护栏与终锁盲审 | [`exp-stage7a-coding`](../skills/exp-stage7a-coding/SKILL.md) | 模块化 `methods/*.py` 插件解耦 + 只读 `eval_harness.py` 哈希锁；四维护栏（`VRAM + CPU RAM + 磁盘 + /tmp tmpfs`）；门禁 1（`test_claims.py` + 模拟 OOM）→ 门禁 2（`remote_gpu.py exec` 全分支 2 步真数据冒烟）→ **门禁 3（定型后终锁版 `Code-to-Claim` 独立盲审）**。 | `experiments/*`<br/>`stage7a_code_audit.md` |
-| **阶段 7B**<br/>看板执行与保真审计 | [`exp-stage7b-execution`](../skills/exp-stage7b-execution/SKILL.md) | 一机多卡队列 `run_matrix.py` + 只增账本 `ledger.jsonl`（修公共 Bug 用 `invalidate` 防混算）；启动**本地零 Token 实时看板 `exp_dashboard.py`**；严守**在线实验只读红线**；生成 `.pdf/.png` 矢量实验图并通过 `audit_exp.py` 审计。 | `07_exp_results.md`<br/>`figures/*.pdf` |
+| **阶段 7A**<br/>纵向切片与状态盲审锁 | [`exp-stage7a-coding`](../skills/exp-stage7a-coding/SKILL.md) | 三步纵向切片编码（`methods/*.py`）+ 最小复现排障熔断；四维护栏（`VRAM + CPU RAM + 磁盘 + /tmp tmpfs`）；门禁 1（`test_claims.py`）→ 门禁 2（同进程复用底座全分支 2 步冒烟）→ **门禁 3（独立盲审 + `run_matrix.py lock` 签发 `audit_lock.json`）**。 | `experiments/*`<br/>`audit_lock.json`<br/>`stage7a_code_audit.md` |
+| **阶段 7B**<br/>看板执行与保真审计 | [`exp-stage7b-execution`](../skills/exp-stage7b-execution/SKILL.md) | 校验哈希锁的多卡队列 `run_matrix.py --require-audit-lock` + 按爆炸半径增量复核重签锁；`push` 运行态防覆盖保护；**本地零 Token 实时看板 `exp_dashboard.py`**；严守**在线实验只读红线**；生成 `.pdf/.png` 矢量图并通过 `audit_exp.py` 审计。 | `07_exp_results.md`<br/>`figures/*.pdf` |
 
 ---
 
@@ -205,9 +206,10 @@ python scripts/fetch_paper.py --arxiv 2404.00228 --workspace workspaces/demo --s
 python scripts/remote_gpu.py init --workspace workspaces/demo --ssh "ssh -p 51263 root@gpu.host" --password-env RF_PW
 python scripts/remote_gpu.py probe --workspace workspaces/demo
 python scripts/remote_gpu.py exec --workspace workspaces/demo --script experiments/quick_smoke.py --gpu 0
+python scripts/run_matrix.py lock --manifest workspaces/demo/experiments/exp_manifest.json --audit-report search_logs/stage7a_code_audit.md
 python scripts/remote_gpu.py push --workspace workspaces/demo --src experiments
 python scripts/remote_gpu.py launch --workspace workspaces/demo --job-id main_exp --workdir experiments \
-  --cmd "python run_matrix.py run --manifest exp_manifest.json --ledger results/ledger.jsonl --gpus 0,1"
+  --cmd "python run_matrix.py run --manifest exp_manifest.json --ledger results/ledger.jsonl --require-audit-lock --gpus 0,1"
 
 # 4. 零 Token 本地实时 Web 看板 (http://127.0.0.1:8765) 与实验结果保真审计
 python scripts/exp_dashboard.py --workspace workspaces/demo --job-id main_exp --port 8765
@@ -232,6 +234,7 @@ workspaces/ortho_cl/
 │   └── fig_e1.pdf / fig_e1.png         # 脚本确定性渲染的矢量与高清实验数据图
 ├── experiments/
 │   ├── exp_manifest.json               # 锁定的条件运行队列与评测器 SHA-256
+│   ├── audit_lock.json                 # 绑定运行时 .py 文件 SHA-256 的状态化盲审锁
 │   ├── eval_harness.py                 # 独立只读数据切分与同口径指标评测器
 │   ├── runner.py                       # 共享条件等价训练循环与异常降批恢复
 │   ├── methods/                        # 按方法/基线解耦的插件模块
@@ -259,7 +262,7 @@ workspaces/ortho_cl/
 
 - [x] **第一阶段 — 实证型 Idea 讨论与零盲区文献建图（`v0.1`–`v0.2`，已完成）**
 - [x] **第二阶段 — `Gate 0` 先导定型与文献审计驱动的实验/图表设计（`v0.3`，已完成）**
-- [x] **第三阶段 — 四维资源护栏、多卡队列、零 Token 实时看板与保真度审计（`v0.3.1`，已完成）**
+- [x] **第三阶段 — 纵向切片开发、状态化审计锁、零 Token 实时看板与保真审计（`v0.3.2`，已完成）**
 - [ ] **第四阶段 — 科学叙事综合、模型架构框图制作与证据绑定论文撰写（`v0.4`，规划中）**
 
 ---

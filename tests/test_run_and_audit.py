@@ -398,3 +398,102 @@ def test_run_matrix_env_override_and_dashboard_snapshots(tmp_path: Path, monkeyp
     assert remote_snap["summary"]["total_planned"] == 4
     assert remote_snap["summary"]["counts"]["completed"] == 1
     assert "Task 5/15 AA=78.4%" in remote_snap["active_log_tail"]
+
+
+def test_stateful_audit_lock_blast_radius_and_post_audit_check(tmp_path: Path) -> None:
+    exp_dir = tmp_path / "experiments"
+    (exp_dir / "methods").mkdir(parents=True)
+    (exp_dir / "plots").mkdir(parents=True)
+
+    eval_py = exp_dir / "eval_harness.py"
+    eval_py.write_text("SCALE = 1.0\n", encoding="utf-8")
+    runner_py = exp_dir / "runner.py"
+    runner_py.write_text(
+        "import json, pathlib, sys\n"
+        "p = pathlib.Path(sys.argv[1])\n"
+        "p.parent.mkdir(parents=True, exist_ok=True)\n"
+        "p.write_text(json.dumps({'acc': 81.2}), encoding='utf-8')\n",
+        encoding="utf-8",
+    )
+    ewc_py = exp_dir / "methods" / "ewc.py"
+    ewc_py.write_text("FISHER_LAM = 100.0\n", encoding="utf-8")
+    plot_py = exp_dir / "plots" / "plot_main.py"
+    plot_py.write_text(
+        "import json, pathlib\n"
+        "d = json.loads(pathlib.Path('results/ewc.json').read_text())\n",
+        encoding="utf-8",
+    )
+
+    manifest_path = exp_dir / "exp_manifest.json"
+    manifest_path.write_text(
+        json.dumps(
+            {
+                "evaluator_path": "eval_harness.py",
+                "evaluator_sha256": run_matrix.sha256_file(eval_py),
+                "runs": [
+                    {
+                        "condition_id": "ewc_s42",
+                        "method": "ewc",
+                        "benchmark": "b1",
+                        "seed": 42,
+                        "command": [sys.executable, "runner.py", "results/ewc.json"],
+                        "metrics_file": "results/ewc.json",
+                    }
+                ],
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    parser = run_matrix.build_parser()
+    # 1. --require-audit-lock must block before audit_lock.json is signed
+    with pytest.raises(RuntimeError, match="Audit lock required"):
+        run_matrix.cmd_run(parser.parse_args(["run", "--manifest", str(manifest_path), "--require-audit-lock"]))
+
+    # 2. Sign audit_lock.json via `lock` subcommand
+    lock_res = run_matrix.cmd_lock(
+        parser.parse_args(
+            [
+                "lock",
+                "--manifest",
+                str(manifest_path),
+                "--audit-report",
+                "search_logs/stage7a_code_audit.md",
+                "--note",
+                "Gate 3 passed",
+            ]
+        )
+    )
+    assert lock_res["runtime_file_count"] == 3  # eval_harness.py, runner.py, methods/ewc.py
+    assert lock_res["aux_file_count"] == 1      # plots/plot_main.py
+
+    # 3. Editing plots/*.py does NOT invalidate runtime audit lock (NONE runtime drift)
+    plot_py.write_text(
+        "import json, pathlib\n"
+        "d = json.loads(pathlib.Path('results/ewc.json').read_text())\n"
+        "TITLE = 'Updated Chart Title'\n",
+        encoding="utf-8",
+    )
+    run_res = run_matrix.cmd_run(
+        parser.parse_args(["run", "--manifest", str(manifest_path), "--require-audit-lock", "--commit", "c1"])
+    )
+    assert run_res["completed_now"] == 1
+
+    # 4. Editing methods/ewc.py triggers ISOLATED_METHODS blast radius and blocks execution & post-audit
+    ewc_py.write_text("FISHER_LAM = 50.0  # un-audited tweak\n", encoding="utf-8")
+    with pytest.raises(RuntimeError, match=r"ISOLATED_METHODS.*methods/ewc\.py"):
+        run_matrix.cmd_run(parser.parse_args(["run", "--manifest", str(manifest_path), "--force"]))
+
+    rep_drifted = audit_exp.run_audit(manifest_path, exp_dir / "results" / "ledger.jsonl", exp_dir, exp_dir / "plots")
+    assert not rep_drifted.passed
+    assert any("ISOLATED_METHODS" in e for e in rep_drifted.errors)
+
+    # 5. Editing shared runner.py escalates blast radius to SHARED_CORE
+    runner_py.write_text(runner_py.read_text(encoding="utf-8") + "# shared edit\n", encoding="utf-8")
+    with pytest.raises(RuntimeError, match="SHARED_CORE"):
+        run_matrix.cmd_run(parser.parse_args(["run", "--manifest", str(manifest_path), "--force"]))
+
+    # 6. Re-signing lock after incremental audit restores clean execution and audit PASS
+    run_matrix.cmd_lock(parser.parse_args(["lock", "--manifest", str(manifest_path), "--note", "Incremental re-audit"]))
+    rep_clean = audit_exp.run_audit(manifest_path, exp_dir / "results" / "ledger.jsonl", exp_dir, exp_dir / "plots")
+    assert rep_clean.passed

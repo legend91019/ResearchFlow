@@ -77,13 +77,152 @@ def load_manifest(manifest_path: Path) -> dict[str, Any]:
     seen: set[str] = set()
     for item in runs:
         cid = str(item.get("condition_id", "")).strip()
-        cmd = str(item.get("command", "")).strip()
-        if not cid or not cmd:
+        raw_cmd = item.get("command", "")
+        cmd_ok = (len(raw_cmd) > 0) if isinstance(raw_cmd, list) else bool(str(raw_cmd).strip())
+        if not cid or not cmd_ok:
             raise ValueError(f"Every run in {manifest_path} requires non-empty 'condition_id' and 'command'.")
         if cid in seen:
             raise ValueError(f"Duplicate condition_id in manifest: {cid!r}")
         seen.add(cid)
     return data
+
+
+AUDIT_IGNORED_DIRS = {
+    "__pycache__",
+    ".git",
+    ".venv",
+    "venv",
+    ".cache",
+    "results",
+    "logs",
+    "checkpoints",
+    "data",
+    "datasets",
+    ".pytest_cache",
+}
+AUDIT_AUX_TOP_DIRS = {"plots", "tests"}
+AUDIT_IGNORED_FILES = {"run_matrix.py", "audit_exp.py", "exp_dashboard.py", "remote_gpu.py"}
+
+
+def collect_code_hashes(base_dir: Path) -> tuple[dict[str, str], dict[str, str]]:
+    """Return `(runtime_py_hashes, aux_py_hashes)` keyed by relative POSIX path under `base_dir`."""
+    runtime_hashes: dict[str, str] = {}
+    aux_hashes: dict[str, str] = {}
+    if not base_dir.is_dir():
+        return runtime_hashes, aux_hashes
+
+    for root, dirs, files in os.walk(base_dir):
+        dirs[:] = sorted(
+            d for d in dirs if d not in AUDIT_IGNORED_DIRS and not d.startswith(".rf_") and not d.startswith(".code_snapshot")
+        )
+        root_p = Path(root)
+        for fname in sorted(files):
+            if not fname.endswith(".py") or fname in AUDIT_IGNORED_FILES:
+                continue
+            fpath = root_p / fname
+            rel_posix = fpath.relative_to(base_dir).as_posix()
+            top_part = rel_posix.split("/", 1)[0]
+            digest = sha256_file(fpath)
+            if top_part in AUDIT_AUX_TOP_DIRS:
+                aux_hashes[rel_posix] = digest
+            else:
+                runtime_hashes[rel_posix] = digest
+    return runtime_hashes, aux_hashes
+
+
+def classify_code_drift(
+    expected_runtime: dict[str, str],
+    actual_runtime: dict[str, str],
+    eval_rel: str = "",
+) -> dict[str, Any]:
+    """Compare locked vs. current runtime `.py` SHA-256 map and classify blast radius."""
+    added = sorted(k for k in actual_runtime if k not in expected_runtime)
+    removed = sorted(k for k in expected_runtime if k not in actual_runtime)
+    modified = sorted(k for k in expected_runtime if k in actual_runtime and expected_runtime[k] != actual_runtime[k])
+    changed = sorted(set(added) | set(removed) | set(modified))
+
+    norm_eval = Path(eval_rel).as_posix() if eval_rel else ""
+    if not changed:
+        blast = "NONE"
+        remediation = "No runtime code drift."
+        methods: list[str] = []
+    elif norm_eval and norm_eval in changed:
+        blast = "EVALUATOR"
+        methods = []
+        remediation = (
+            "Evaluator changed: refresh `evaluator_sha256` in `exp_manifest.json`, `invalidate` all prior ledger runs, "
+            "re-run `test_claims.py` + `plots/` dry-run + blind audit check, then re-sign via `run_matrix.py lock`."
+        )
+    elif all(p.startswith("methods/") for p in changed):
+        blast = "ISOLATED_METHODS"
+        methods = sorted({Path(p).stem for p in changed})
+        remediation = (
+            f"Isolated method module(s) {methods} changed: re-run unit tests + 2-step real-data smoke + targeted audit "
+            f"for {methods}, `invalidate` only matching ledger runs if any exist, then re-sign via `run_matrix.py lock`."
+        )
+    else:
+        blast = "SHARED_CORE"
+        methods = []
+        remediation = (
+            "Shared runtime code changed: `invalidate` affected ledger runs, re-run `test_claims.py` + 2-step smoke "
+            "+ incremental blind audit on shared changes, then re-sign via `run_matrix.py lock`."
+        )
+
+    return {
+        "changed": changed,
+        "added": added,
+        "removed": removed,
+        "modified": modified,
+        "blast_radius": blast,
+        "affected_methods": methods,
+        "remediation": remediation,
+    }
+
+
+def resolve_audit_lock_path(manifest: dict[str, Any], base_dir: Path, lock_override: str = "") -> Path:
+    raw = lock_override or str(manifest.get("audit_lock_path", "")).strip() or "audit_lock.json"
+    p = Path(raw)
+    return p.resolve() if p.is_absolute() else (base_dir / p).resolve()
+
+
+def verify_audit_lock(
+    manifest: dict[str, Any],
+    base_dir: Path,
+    require_lock: bool = False,
+    lock_override: str = "",
+) -> tuple[Path | None, dict[str, str]]:
+    """Verify `audit_lock.json` against current runtime `.py` files and return `(lock_path, runtime_hashes)`."""
+    lock_path = resolve_audit_lock_path(manifest, base_dir, lock_override=lock_override)
+    actual_runtime, _ = collect_code_hashes(base_dir)
+    explicit_in_manifest = bool(str(manifest.get("audit_lock_path", "")).strip())
+
+    if not lock_path.is_file():
+        if require_lock or explicit_in_manifest:
+            raise RuntimeError(
+                f"Audit lock required before execution, but `{lock_path}` was not found. "
+                "Complete Stage 7A Gate 3 blind audit and run `python scripts/run_matrix.py lock --manifest ...`."
+            )
+        return None, actual_runtime
+
+    lock_data = json.loads(lock_path.read_text(encoding="utf-8"))
+    if str(lock_data.get("audit_status", "")).lower() != "passed":
+        raise RuntimeError(f"Audit lock `{lock_path}` has non-passing status: {lock_data.get('audit_status')!r}")
+
+    expected_runtime = lock_data.get("runtime_files")
+    if not isinstance(expected_runtime, dict):
+        raise ValueError(f"Audit lock `{lock_path}` is missing a valid `runtime_files` hash map.")
+
+    drift = classify_code_drift(
+        expected_runtime={str(k): str(v) for k, v in expected_runtime.items()},
+        actual_runtime=actual_runtime,
+        eval_rel=str(manifest.get("evaluator_path", "")).strip(),
+    )
+    if drift["changed"]:
+        raise RuntimeError(
+            f"Audit lock invalidated [{drift['blast_radius']}] — runtime files modified since `{lock_path.name}` was signed: "
+            f"{drift['changed']}. {drift['remediation']}"
+        )
+    return lock_path, actual_runtime
 
 
 def load_ledger_records(ledger_path: Path) -> list[dict[str, Any]]:
@@ -199,8 +338,17 @@ def execute_one_condition(
     writer: LedgerWriter,
     git_sha: str,
     eval_sha: str,
+    frozen_runtime_hashes: dict[str, str] | None = None,
 ) -> dict[str, Any]:
     cid = str(item["condition_id"]).strip()
+    if frozen_runtime_hashes is not None:
+        live_runtime, _ = collect_code_hashes(base_dir)
+        if live_runtime != frozen_runtime_hashes:
+            drift = classify_code_drift(frozen_runtime_hashes, live_runtime)
+            raise RuntimeError(
+                f"Frozen-Queue violation before launching `{cid}`: runtime `.py` files mutated while queue was active: "
+                f"{drift['changed']}"
+            )
     raw_cmd = item["command"]
     if isinstance(raw_cmd, list):
         cmd = subprocess.list2cmdline([str(x) for x in raw_cmd]) if os.name == "nt" else shlex.join([str(x) for x in raw_cmd])
@@ -301,6 +449,12 @@ def cmd_run(args: argparse.Namespace) -> dict[str, Any]:
 
     manifest = load_manifest(manifest_path)
     _, eval_sha = verify_evaluator_lock(manifest, base_dir)
+    lock_used, startup_runtime_hashes = verify_audit_lock(
+        manifest,
+        base_dir,
+        require_lock=bool(getattr(args, "require_audit_lock", False)),
+        lock_override=str(getattr(args, "audit_lock", "") or ""),
+    )
     git_sha = args.commit or current_git_commit(base_dir)
 
     existing_states = resolve_effective_states(load_ledger_records(ledger_path))
@@ -328,6 +482,7 @@ def cmd_run(args: argparse.Namespace) -> dict[str, Any]:
             "skipped_completed": skipped_completed,
             "completed_now": 0,
             "failed_now": 0,
+            "audit_lock": str(lock_used) if lock_used else None,
         }
 
     gpu_list = [g.strip() for g in (args.gpus or "").split(",") if g.strip()]
@@ -343,7 +498,16 @@ def cmd_run(args: argparse.Namespace) -> dict[str, Any]:
     def worker_task(run_item: dict[str, Any]) -> dict[str, Any]:
         slot = slot_queue.get()
         try:
-            return execute_one_condition(run_item, base_dir, log_dir, slot, writer, git_sha, eval_sha)
+            return execute_one_condition(
+                run_item,
+                base_dir,
+                log_dir,
+                slot,
+                writer,
+                git_sha,
+                eval_sha,
+                frozen_runtime_hashes=startup_runtime_hashes,
+            )
         finally:
             slot_queue.put(slot)
 
@@ -442,7 +606,16 @@ def build_parser() -> argparse.ArgumentParser:
     p_run.add_argument("--tier", default="", help="Optional tier filter (e.g. `main`, `ablation`, `probe`).")
     p_run.add_argument("--only", action="append", default=[], help="Run only specific `condition_id`(s).")
     p_run.add_argument("--commit", default="", help="Explicit git commit tag when running on synced remote dir.")
+    p_run.add_argument("--audit-lock", default="", help="Optional path to `audit_lock.json` (auto-checked if present).")
+    p_run.add_argument("--require-audit-lock", action="store_true", help="Fail if a valid `audit_lock.json` is not present.")
     p_run.add_argument("--force", action="store_true", help="Re-run even already `completed` conditions.")
+
+    p_lock = sub.add_parser("lock", help="Sign or refresh `audit_lock.json` binding runtime `.py` SHA-256 hashes.")
+    p_lock.add_argument("--manifest", required=True, help="Path to `exp_manifest.json`.")
+    p_lock.add_argument("--workdir", default="", help="Experiment root directory (defaults to manifest dir).")
+    p_lock.add_argument("--lock-file", default="", help="Output lock path (defaults to `audit_lock.json` in workdir).")
+    p_lock.add_argument("--audit-report", default="", help="Path/reference to Gate 3 or incremental audit report.")
+    p_lock.add_argument("--note", default="", help="Short audit scope note (e.g. 'Gate 3 full blind audit passed').")
 
     p_inv = sub.add_parser("invalidate", help="Mark matching ledger entries as `invalidated` after shared bugfixes.")
     p_inv.add_argument("--ledger", required=True, help="Path to `ledger.jsonl`.")
@@ -456,10 +629,41 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def cmd_lock(args: argparse.Namespace) -> dict[str, Any]:
+    manifest_path = Path(args.manifest).resolve()
+    base_dir = Path(args.workdir).resolve() if args.workdir else manifest_path.parent
+    manifest = load_manifest(manifest_path)
+    eval_rel, eval_sha = verify_evaluator_lock(manifest, base_dir)
+    runtime_hashes, aux_hashes = collect_code_hashes(base_dir)
+    lock_path = resolve_audit_lock_path(manifest, base_dir, lock_override=args.lock_file or "")
+
+    payload = {
+        "audit_status": "passed",
+        "locked_at": utc_now_iso(),
+        "git_commit": current_git_commit(base_dir),
+        "audit_report": str(args.audit_report or "").strip(),
+        "note": str(args.note or "").strip(),
+        "manifest_sha256": sha256_file(manifest_path),
+        "evaluator_path": eval_rel,
+        "evaluator_sha256": eval_sha,
+        "runtime_files": runtime_hashes,
+        "aux_files": aux_hashes,
+    }
+    lock_path.parent.mkdir(parents=True, exist_ok=True)
+    lock_path.write_text(json.dumps(payload, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    return {
+        "status": "ok",
+        "lock_file": str(lock_path),
+        "runtime_file_count": len(runtime_hashes),
+        "aux_file_count": len(aux_hashes),
+        "manifest_sha256": payload["manifest_sha256"],
+    }
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
-    dispatch = {"run": cmd_run, "invalidate": cmd_invalidate, "summary": cmd_summary}
+    dispatch = {"run": cmd_run, "lock": cmd_lock, "invalidate": cmd_invalidate, "summary": cmd_summary}
     try:
         out = dispatch[args.subcommand](args)
         print(json.dumps(out, indent=2, ensure_ascii=False))

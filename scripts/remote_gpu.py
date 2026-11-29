@@ -826,6 +826,22 @@ def cmd_probe(args: argparse.Namespace, runner: SshRunner = default_ssh_runner) 
     return json.loads(raw.strip().splitlines()[-1])
 
 
+def build_live_push_guard(remote_dir: str) -> str:
+    """Shell snippet that aborts `push` if any `.rf_jobs/*/pid` on `remote_dir` is currently alive."""
+    jobs_glob = f"{posix_quote(remote_dir.rstrip('/') + '/.rf_jobs')}/*/pid"
+    return (
+        f"for _rf_p in {jobs_glob}; do "
+        "[ -f \"$_rf_p\" ] || continue; "
+        "_rf_pid=$(cat \"$_rf_p\" 2>/dev/null || true); "
+        "if [ -n \"$_rf_pid\" ] && [ -d \"/proc/$_rf_pid\" ]; then "
+        "_rf_jid=$(basename \"$(dirname \"$_rf_p\")\"); "
+        "echo \"LIVE_JOB_RUNNING:${_rf_jid}(pid=${_rf_pid}): Refusing to overwrite remote workspace while a job is RUNNING (Inspect-Only / Frozen-Code guard). Pass --force-live only if pushing to an isolated non-overlapping path.\" >&2; "
+        "exit 23; "
+        "fi; "
+        "done"
+    )
+
+
 def cmd_push(args: argparse.Namespace, runner: SshRunner = default_ssh_runner) -> dict[str, Any]:
     workspace = Path(args.workspace).resolve()
     profile = load_profile(workspace)
@@ -834,11 +850,10 @@ def cmd_push(args: argparse.Namespace, runner: SshRunner = default_ssh_runner) -
     remote_dest = f"{profile.remote_dir.rstrip('/')}/{dest_rel}" if dest_rel and dest_rel != "." else profile.remote_dir.rstrip("/")
 
     tar_bytes, files = build_tar_bytes(src, extra_excludes=tuple(args.exclude or ()))
-    if src.is_file():
-        remote_parent = str(PurePosixPath(remote_dest).parent)
-        extract_cmd = f"mkdir -p {posix_quote(remote_parent)} && tar -xzf - -C {posix_quote(remote_parent)}"
-    else:
-        extract_cmd = f"mkdir -p {posix_quote(remote_dest)} && tar -xzf - -C {posix_quote(remote_dest)}"
+    target_extract = str(PurePosixPath(remote_dest).parent) if src.is_file() else remote_dest
+    extract_cmd = f"mkdir -p {posix_quote(target_extract)} && tar -xzf - -C {posix_quote(target_extract)}"
+    if not getattr(args, "force_live", False):
+        extract_cmd = f"{build_live_push_guard(profile.remote_dir)} && {extract_cmd}"
 
     run_checked(profile, extract_cmd, runner=runner, stdin_bytes=tar_bytes, timeout=180)
     return {
@@ -1017,6 +1032,11 @@ def build_parser() -> argparse.ArgumentParser:
     p_push.add_argument("--src", required=True, help="Path relative to workspace (or absolute path).")
     p_push.add_argument("--dest", default="", help="Relative destination under remote_dir (defaults to --src).")
     p_push.add_argument("--exclude", action="append", default=[], help="Additional glob pattern to exclude.")
+    p_push.add_argument(
+        "--force-live",
+        action="store_true",
+        help="Allow pushing even while a remote `.rf_jobs` process is RUNNING (use only for isolated paths).",
+    )
 
     p_pull = sub.add_parser("pull", help="Pull remote results/logs back into local workspace.")
     p_pull.add_argument("--workspace", required=True)

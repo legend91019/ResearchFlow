@@ -30,9 +30,25 @@ import sys
 from typing import Any
 
 try:
-    from scripts.run_matrix import load_ledger_records, load_manifest, resolve_effective_states, sha256_file
+    from scripts.run_matrix import (
+        classify_code_drift,
+        collect_code_hashes,
+        load_ledger_records,
+        load_manifest,
+        resolve_audit_lock_path,
+        resolve_effective_states,
+        sha256_file,
+    )
 except ModuleNotFoundError:
-    from run_matrix import load_ledger_records, load_manifest, resolve_effective_states, sha256_file  # type: ignore[no-redef]
+    from run_matrix import (  # type: ignore[no-redef]
+        classify_code_drift,
+        collect_code_hashes,
+        load_ledger_records,
+        load_manifest,
+        resolve_audit_lock_path,
+        resolve_effective_states,
+        sha256_file,
+    )
 
 EVIDENCE_TAG_RE = re.compile(r"([+-]?\d+\.\d+)\s*(?:%|)\s*<!--\s*@evidence:([^#>]+)#([A-Za-z0-9_.-]+)\s*-->")
 
@@ -217,6 +233,30 @@ def run_audit(
                 report.errors.append(
                     f"Evaluator SHA-256 tampered ({eval_rel}): expected {expected_eval_sha}, got {actual_sha}"
                 )
+
+    # 1b. Stateful `audit_lock.json` verification (if present or declared in manifest)
+    lock_path = resolve_audit_lock_path(manifest, base_dir)
+    if lock_path.is_file():
+        try:
+            lock_data = json.loads(lock_path.read_text(encoding="utf-8"))
+            if str(lock_data.get("audit_status", "")).lower() != "passed":
+                report.errors.append(f"Audit lock `{lock_path.name}` status is not passed: {lock_data.get('audit_status')!r}")
+            expected_rt = lock_data.get("runtime_files")
+            if isinstance(expected_rt, dict):
+                actual_rt, _ = collect_code_hashes(base_dir)
+                drift = classify_code_drift(
+                    {str(k): str(v) for k, v in expected_rt.items()},
+                    actual_rt,
+                    eval_rel=eval_rel,
+                )
+                if drift["changed"]:
+                    report.errors.append(
+                        f"Runtime code drifted after `{lock_path.name}` [{drift['blast_radius']}]: {drift['changed']}. {drift['remediation']}"
+                    )
+        except Exception as exc:
+            report.errors.append(f"Failed to parse/verify `{lock_path.name}`: {exc}")
+    elif str(manifest.get("audit_lock_path", "")).strip():
+        report.errors.append(f"Declared `audit_lock_path` missing: {lock_path}")
 
     # 2. Coverage, version compatibility, and metric integrity
     commits_used: set[str] = set()

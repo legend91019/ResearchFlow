@@ -179,6 +179,34 @@ def test_push_and_status_with_mock_runner(tmp_path: Path) -> None:
     )
     assert push_res["files_pushed"] == 1
     assert calls[0][1] > 0
+    assert "LIVE_JOB_RUNNING" in calls[0][0]
+
+    # Verify --force-live omits the live-job guard when pushing to an isolated path
+    remote_gpu.cmd_push(
+        parser.parse_args(["push", "--workspace", str(ws), "--src", "src", "--force-live"]),
+        runner=fake_runner,
+    )
+    assert "LIVE_JOB_RUNNING" not in calls[1][0]
+
+    # Simulate remote returning exit 23 when an active job is running during default push
+    def busy_runner(
+        profile: remote_gpu.RemoteProfile,
+        remote_cmd: str,
+        stdin_bytes: bytes | None,
+        timeout: int,
+    ) -> subprocess.CompletedProcess[bytes]:
+        return subprocess.CompletedProcess(
+            args=["ssh"],
+            returncode=23,
+            stdout=b"",
+            stderr=b"LIVE_JOB_RUNNING:main_exp(pid=4321): Refusing to overwrite remote workspace\n",
+        )
+
+    with pytest.raises(RuntimeError, match="LIVE_JOB_RUNNING:main_exp"):
+        remote_gpu.cmd_push(
+            parser.parse_args(["push", "--workspace", str(ws), "--src", "src"]),
+            runner=busy_runner,
+        )
 
     st_res = remote_gpu.cmd_status(
         parser.parse_args(["status", "--workspace", str(ws), "--job-id", "main_1", "--progress-file", "results/p.json"]),
