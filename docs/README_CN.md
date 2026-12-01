@@ -7,7 +7,7 @@
 </h3>
 
 <p align="center">
-  <a href="../pyproject.toml"><img src="https://img.shields.io/badge/Version-v0.5.0-0ea5e9?style=flat-square" alt="Version 0.5.0"></a>
+  <a href="../pyproject.toml"><img src="https://img.shields.io/badge/Version-v0.5.1-0ea5e9?style=flat-square" alt="Version 0.5.1"></a>
   <a href="../LICENSE"><img src="https://img.shields.io/badge/License-MIT-f59e0b?style=flat-square" alt="MIT License"></a>
   <a href="https://www.python.org/"><img src="https://img.shields.io/badge/Python-3.10%2B-3776AB?style=flat-square&logo=python&logoColor=white" alt="Python 3.10+"></a>
   <a href="../pyproject.toml"><img src="https://img.shields.io/badge/Core_Deps-零第三方依赖_(纯标准库)-10b981?style=flat-square" alt="Zero Core Dependencies"></a>
@@ -49,6 +49,7 @@
 
 ## 🔥 版本动态
 
+- **`v0.5.1` — 论文撰写板块（`Stage 8 → 10`）主窗口上下文极致瘦身**：① [`bib_tool.py`](../scripts/bib_tool.py) 在入库时自动同步生成单行极简速查表 `paper/cite_keys.md`，排大纲与写正文免读数百行 `.bib` 源码；② Stage 9 收紧为仅常驻 4 份轻量核心文件（`08_paper_outline.md` + `07_exp_results.md` + `stage8_writing_conventions.md` + `cite_keys.md`），其余 `04/05/06` 与源码一律按需局部查阅（JIT），避免重复膨胀与早期废案命名污染；③ Stage 10 将 `page-*.png` 编译后逐页视觉版面巡检拆入一次性隔离 `Visual Layout Inspector Subagent` 输出精简文字诊断单，彻底实现主窗口零大图堆积。
 - **`v0.5.0` — 首种子金丝雀早筛、确定性卡时对账、独占心跳看板与四重防编造审计（`Stage 5 → 7B` 深度进化）**：基于长周期多基准端到端实战复盘全面升级实验板块：① Stage 5 升级为代表性验证集弹性单因子可归因对照 + **“最多 2 轮修正硬熔断 → 超限上报 Stage 4 `Critical Reviewer` 复审 Idea”** 防小切片过拟合机制；② Stage 6 建立**已录用顶会/顶刊最高权重优先**的双层文献核查规范，根治“预印本偏食症”；③ [`run_matrix.py`](../scripts/run_matrix.py) 新增 `--canary` 首种子横向早筛波次、`estimate` 确定性步级/留出集乘算估时器（拦截 `>25%` 预算超支与 `>120m` 粗粒度巨石包）及 `artifact_hashes` 产出文件 SHA-256 血统登记；④ [`remote_gpu.py wait`](../scripts/remote_gpu.py) 支持短任务本地 Python 零 Token 阻塞等待，并在 Stage 5 & 7B 全面禁止自挂 `schedule` 定时器盯梢；⑤ [`exp_dashboard.py`](../scripts/exp_dashboard.py) 实现 `SO_EXCLUSIVEADDRUSE` 课题独占端口自动分配、页面课题名高亮标识与 `live_progress.json` 子步骤实时心跳条；⑥ [`audit_exp.py`](../scripts/audit_exp.py) 升级四重防造假铁桶（无短路 AST 序列/字典硬编码拦截、账本数据血统校验、`--replot` 干净重绘核验与 `--require-table-evidence` 定量表格强制溯源）。
 - **`v0.4.0` — 同方向顶会写法画像、防缝合怪 `.bib` 核验与样式锁定 LaTeX 论文闭环（`Stage 8 → 10`）**：新增零依赖工具 [`bib_tool.py`](../scripts/bib_tool.py)（联查 CrossRef/S2/OpenAlex/arXiv 拉取真实 BibTeX、自动将预印本升级为正式顶会版、不短路三维联合防“缝合怪”校验、抽取引用原句配对真实摘要供盲审）与 [`audit_paper.py`](../scripts/audit_paper.py)（官方 `.sty/.cls/.bst` SHA-256 防篡改锁、防 Desk-Reject 缩版宏拦截、`mean ± std` 三线表 `% @evidence` 溯源、兼容 MiKTeX/TeX Live 四步编译、`rf:body_end` 精确正文页数核定与 `pdftoppm` 页面光栅化），内置 6 套官方会议模板（`neurips`、`iclr`、`icml`、`cvpr`、`acl`、`arxiv` 及自定义模板接入协议），并无缝支持将初稿 PDF 导入 [Sivia](https://github.com/exsinger-hub/Sivia) 生成可编辑方法架构图回填。
 - **`v0.3.2` — 纵向切片编码、最小复现熔断与状态化代码哈希审计锁**：新增 Stage 7A 三步纵向切片（Tracer-Bullet）编码顺序、秒级最小复现优先排障与连续失败“三振柔性升级”熔断机制、`run_matrix.py lock` 状态化代码指纹锁（`audit_lock.json` + 爆炸半径分级增量复核 + 队列运行期防篡改校验），以及 `remote_gpu.py push` 在线任务运行态防误覆盖保护。

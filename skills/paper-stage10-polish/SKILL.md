@@ -57,8 +57,8 @@ python scripts/bib_tool.py verify \
      ② **严禁篡改任何实验数值**；
      ③ **严禁手敲未经 `bib_tool.py` 核实的 `.bib` 条目**；
      ④ **严禁触碰官方 `.sty/.cls/.bst` 或添加 `\vspace{-...}` 等违规缩版宏**（若正文超页，通过精炼冗余词句或将次要扩展内容移入 `sections/99_appendix.tex` 解决）。
-2. **真实 PDF 逐页光栅化与多模态视觉版面巡检（告别“只读 `.tex` 伪审稿”）**：
-   - 运行带页面渲染的终态审计：
+2. **真实 PDF 逐页光栅化与隔离式多模态视觉版面巡检（告别“只读 `.tex` 伪审稿”与主窗口图片堆积！）**：
+   - 先运行带页面渲染的终态确定性审计，将编译后的 `main.pdf` 导出为 `paper/page_previews/page-*.png`：
      ```bash
      python scripts/audit_paper.py audit \
        --paper-dir workspaces/<project>/paper \
@@ -66,10 +66,11 @@ python scripts/bib_tool.py verify \
        --render-pages --dpi 150 \
        --out workspaces/<project>/09_paper_audit.md
      ```
-   - 当生成 `paper/page_previews/page-*.png` 后，调用宿主文件/图像读取工具**逐页直观检查真实排版效果**：
-     - 标题、公式、三线表或图片是否冲出单/双栏边距（结合 `audit_paper.py` 报出的 `Overfull \hbox` 行号定位修窄）；
-     - 浮动体（`figure` / `figure*` / `table` / `table*`）是否挤在文末、跨页错位或遮挡正文，图内字号与图例在印刷尺寸下是否清晰；
-     - 正文最后一页（`rf:body_end` 所在页）是否既未超过会议正文上限，也未出现“整页只挂两三行孤立文字”的失衡排版。
+   - **主窗口零大图堆积原则（Subagent-Isolated Visual Layout Check）**：**严禁在主对话窗口直接连续读取十几张 `page-*.png` 高清大图撑爆多模态上下文**！当 `paper/page_previews/page-*.png` 生成后，派生一次性隔离的 **`Visual Layout Inspector Subagent`**（如 `invoke_subagent(TypeName="self")` 或 `Task`；也可与 Step 3 盲审子智能体合并），在子窗口内逐页查看渲染图像（重点核查正文 `1..rf:body_end` 页及图表所在页）：
+     - 标题、长公式、三线表或图片是否冲出单/双栏边距；
+     - 浮动体（`figure` / `figure*` / `table` / `table*`）是否漂移错页、挤压正文留出半页空白，或缩至栏宽后图例/坐标轴字号模糊难辨；
+     - 正文末页（`rf:body_end` 所在页）是否既符合会议页数上限，又无“整页仅挂两行孤立文字”的失衡留白；
+   - 子智能体将具体页码与问题元素写入精简的 **`workspaces/<project>/search_logs/stage10_layout_audit.md`**（仅 15–30 行文字诊断单），主窗口**仅读取该文字清单**定位修改 `.tex` 或 `plots/*.py`（仅在对单个疑难图表复核时至多按需单看那 1–2 页图像）。
 3. **终审全绿交付**：
    - 若视觉巡检后做了局部版面微调，重跑一遍 `bib_tool.py verify` 与 `audit_paper.py audit` 确认双 `PASS`；
    - 按 `templates/09_paper_audit.md` 完善 **`workspaces/<project>/09_paper_audit.md`**，向人类研究者交付最终编译好的 `paper/main.pdf`、干净完整的 `paper/` LaTeX 源码目录及审计摘要。

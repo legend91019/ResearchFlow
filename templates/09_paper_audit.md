@@ -20,7 +20,7 @@
    - 防夸大（Anti-Overclaiming）审查：`<已确认摘要、引言贡献点与实验实证范围严格一致，负面结果与适用前提已在正文/Limitations 如实交代>`。
 3. **官方样式锁与真实 PDF 逐页视觉巡检**：
    - `.template_lock.json` 样式文件哈希状态：`完好未改动`；
-   - `page_previews/page-*.png` 多模态逐页版面检查结论：`<已逐页核查标题、双栏浮动体、三线表边距、图例可读性与末页留白分布>`。
+   - `page_previews/page-*.png` 隔离式多模态逐页版面检查结论（详见 `search_logs/stage10_layout_audit.md`）：`<已由 Visual Layout Inspector Subagent 逐页核查标题、双栏浮动体、三线表边距、图例可读性与末页留白分布>`。
 4. **方法架构图（Figure 1）与交付资产状态**：
    - 架构图状态：`<已通过 Sivia 生成并回填 paper/figures/...（可编辑源文件存档于 ...） | 保留矢量图 / 待人工微调>`；
    - 可直投源码目录：`workspaces/<project>/paper/`（含 `main.tex`、`sections/`、`tables/`、`figures/`、`references.bib`）。

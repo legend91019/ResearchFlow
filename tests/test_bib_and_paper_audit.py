@@ -258,7 +258,10 @@ def test_import_workspace_papers_offline(tmp_path: Path) -> None:
     imported = import_workspace_papers(ws, bib_p, prov_p, online_upgrade=False)
     assert len(imported) == 1
     assert imported[0].cite_key == "hu2022lora"
-    assert bib_p.is_file() and prov_p.is_file()
+    cite_idx = ws / "paper" / "cite_keys.md"
+    assert bib_p.is_file() and prov_p.is_file() and cite_idx.is_file()
+    idx_txt = cite_idx.read_text(encoding="utf-8")
+    assert "| `hu2022lora` | Hu et al. (2022) | ICLR | LoRA: Low-Rank Adaptation of Large Language Models |" in idx_txt
 
 
 def test_style_tamper_desk_reject_hacks_and_evidence_audit(tmp_path: Path) -> None:

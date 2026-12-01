@@ -149,8 +149,8 @@ def test_v05_experiment_hardening_invariants() -> None:
     s7a = (REPO_ROOT / "skills/exp-stage7a-coding/SKILL.md").read_text(encoding="utf-8")
     s7b = (REPO_ROOT / "skills/exp-stage7b-execution/SKILL.md").read_text(encoding="utf-8")
 
-    assert 'version = "0.5.0"' in pyproject
-    assert "remote_gpu.py wait" in agents and "四大标准阶段切点" in agents
+    assert 'version = "0.5.1"' in pyproject
+    assert "remote_gpu.py wait" in agents and "四大标准阶段切点" in agents and "cite_keys.md" in agents
     assert (
         "exp_dashboard.py" in s5
         and "remote_gpu.py wait" in s5
@@ -165,4 +165,9 @@ def test_v05_experiment_hardening_invariants() -> None:
         and "--strict-provenance" in s7b
         and "--require-table-evidence" in s7b
     )
+    s8 = (REPO_ROOT / "skills/paper-stage8-outline/SKILL.md").read_text(encoding="utf-8")
+    s9 = (REPO_ROOT / "skills/paper-stage9-drafting/SKILL.md").read_text(encoding="utf-8")
+    s10 = (REPO_ROOT / "skills/paper-stage10-polish/SKILL.md").read_text(encoding="utf-8")
+    assert "cite_keys.md" in s8 and "cite_keys.md" in s9 and "JIT On-Demand" in s9
+    assert "Visual Layout Inspector Subagent" in s10 and "stage10_layout_audit.md" in s10
 

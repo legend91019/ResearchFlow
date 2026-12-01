@@ -45,7 +45,7 @@ description: Stage 8 of ResearchFlow Paper Synthesis. Dispatches an isolated Wri
        --bib workspaces/<project>/paper/references.bib \
        --id "<arxiv_id_or_doi_or_exact_title>"
      ```
-   - 确认所有拟用文献均已写入 `paper/references.bib` 与 `paper/bib_provenance.json`（含真实标题、作者、年份、发表场所与摘要）。
+   - 确认所有拟用文献均已写入 `paper/references.bib`、`paper/bib_provenance.json` 以及自动生成的**单行极简速查表 `paper/cite_keys.md`**（后续排大纲与 Stage 9 写正文时直接查阅轻量的 `paper/cite_keys.md`，**无需把数百行 `references.bib` 原始块整文件塞入上下文**）。
 
 ---
 

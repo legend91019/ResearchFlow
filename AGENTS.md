@@ -78,7 +78,8 @@
    - 每个课题独立存放在 `workspaces/<project_slug>/` 下，通过状态文档接力：`01_scope.md` → `02_paper_map.md` → `03_idea_discussion.md` → `04_handoff.md` → `05_pilot_report.md` → `06_exp_plan.md` → `07_exp_results.md` → `08_paper_outline.md` → `09_paper_audit.md`（及 `paper/main.pdf`）。
    - **严防单窗口跨全流程触发被动上下文压缩（Compaction）导致失忆瞎猜，100% 禁止自挂 `schedule` 盯梢后台训练**：
      - 短耗时远程任务（`<= 15–20 分钟` 冒烟/微基准）统一用 `remote_gpu.py wait` 在本地 Python 零 Token 阻塞等待；后台长耗时训练/实验（含 Stage 5 `Gate 0` 与 Stage 7B 正式队列）点火确认存活后**统一交由独占端口实时看板 `scripts/exp_dashboard.py` 监控，未经用户明确开口要求绝对禁止自设任何 `schedule` 定时器轮询**！
-     - 在以下 **四大标准阶段切点** 完成全部状态落盘后，必须醒目提示用户执行 `/compact` 或开启新会话窗口继续下一阶段：① **Stage 4 导出 `04_handoff.md` 后**（Idea → 实验）；② **Stage 6 锁定 `exp_manifest.json` 后**（设计 → 编码）；③ **Stage 7A 签发完 `audit_lock.json` 进入 Stage 7B 前**（清掉编码排障期十余万 Token 终端日志）；④ **Stage 7B 交付 `07_exp_results.md` 进入 Stage 8 前**（实验 → 论文撰写）。
+     - 论文阶段读取轻量单行索引 `paper/cite_keys.md` 替代整本 `.bib`，且编译后 `page-*.png` 逐页多模态版面巡检统一交由隔离 Subagent 输出文字诊断单（严禁把十几张高清页面图直接堆进主窗口）。
+     - 在以下 **四大标准阶段切点**（及论文大纲/初稿节点）完成全部状态落盘后，必须醒目提示用户执行 `/compact` 或开启新会话窗口继续下一阶段：① **Stage 4 导出 `04_handoff.md` 后**（Idea → 实验）；② **Stage 6 锁定 `exp_manifest.json` 后**（设计 → 编码）；③ **Stage 7A 签发完 `audit_lock.json` 进入 Stage 7B 前**（清掉编码排障期十余万 Token 终端日志）；④ **Stage 7B 交付 `07_exp_results.md` 进入 Stage 8 前**（以及 Stage 8 大纲拍板进 Stage 9、Stage 9 初稿编译通过进 Stage 10 时按需清窗）。
 
 ---
 

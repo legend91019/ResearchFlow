@@ -3,7 +3,7 @@
 - **立项日期**：YYYY-MM-DD
 - **目标会议/期刊模板**：`<neurips | iclr | icml | cvpr | acl | arxiv | custom>`（正文页数上限：`<N 页>`，单/双栏：`<单栏 | 双栏>`）
 - **同方向顶会写法画像依据**：`search_logs/stage8_writing_conventions.md`（参考锚点论文：`<slug_1>`, `<slug_2>`, `<slug_3>`）
-- **已验证真实文献库**：`paper/references.bib` + `paper/bib_provenance.json`（当前已核实入库 `<M>` 篇，零 LLM 默写条目）
+- **已验证真实文献库**：`paper/references.bib` + `paper/bib_provenance.json` + 轻量速查索引 `paper/cite_keys.md`（当前已核实入库 `<M>` 篇，零 LLM 默写条目）
 - **唯一实证事实基准**：以 `05_pilot_report.md`（最终锁定方法规格）、`07_exp_results.md`（经 `audit_exp.py` 验证的实验结果）与实际运行代码 `experiments/methods/*.py` 为准；任何早期在 `04_handoff.md` 中被先导实验简化或推翻的子模块一律排除在正文主张之外。
 
 ---
