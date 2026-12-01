@@ -7,10 +7,12 @@ from scripts.cite_graph import (
     PaperNode,
     _select_balanced_citations,
     build_citation_graph,
+    build_multi_seed_citation_graph,
     deduplicate_nodes,
     main,
     parse_identifier,
     query_arxiv_recent,
+    query_arxiv_recent_multi,
     render_markdown,
     scan_local_bibliographies,
 )
@@ -333,3 +335,98 @@ def test_before_date_strips_future_papers() -> None:
     ]
     kept = deduplicate_nodes(nodes, before_date="2026-10-01")
     assert [n.title for n in kept] == ["Prior 2024"]
+
+
+def test_multi_seed_graph_and_multi_arxiv_recent_deduplicate(tmp_path: Path, monkeypatch) -> None:
+    def fake_json(url: str, headers: dict[str, str]) -> dict:
+        if "/paper/ARXIV:2310.14152?" in url:
+            return {
+                "paperId": "1" * 40,
+                "title": "O-LoRA",
+                "year": 2023,
+                "citationCount": 120,
+                "externalIds": {"ArXiv": "2310.14152"},
+            }
+        if "/paper/ARXIV:2404.00228?" in url:
+            return {
+                "paperId": "2" * 40,
+                "title": "InfLoRA",
+                "year": 2024,
+                "citationCount": 80,
+                "externalIds": {"ArXiv": "2404.00228"},
+            }
+        if "/citations" in url:
+            return {
+                "data": [
+                    {
+                        "citingPaper": {
+                            "paperId": "3" * 40,
+                            "title": "Shared Competitor C",
+                            "year": 2025,
+                            "citationCount": 15,
+                            "externalIds": {"ArXiv": "2501.00009"},
+                        }
+                    }
+                ]
+            }
+        return {"data": [], "results": []}
+
+    merged = build_multi_seed_citation_graph(
+        ["2310.14152", "2404.00228"],
+        direction="citations",
+        limit=20,
+        max_workers=2,
+        fetcher=fake_json,
+    )
+    assert merged["mode"] == "multi_seed_graph"
+    assert merged["counts"]["seeds"] == 2
+    assert merged["counts"]["citations"] == 1
+    assert merged["citations"][0]["arxiv_id"] == "2501.00009"
+    md = render_markdown(merged)
+    assert "Merged Multi-Seed Citation Graph (2 Seeds)" in md
+
+    xml_q1 = """<?xml version="1.0" encoding="UTF-8"?>
+    <feed xmlns="http://www.w3.org/2005/Atom">
+      <entry>
+        <id>http://arxiv.org/abs/2609.11111v1</id>
+        <published>2026-09-20T00:00:00Z</published>
+        <title>Shared Preprint Alpha</title>
+        <summary>Alpha summary.</summary>
+      </entry>
+    </feed>"""
+    xml_q2 = """<?xml version="1.0" encoding="UTF-8"?>
+    <feed xmlns="http://www.w3.org/2005/Atom">
+      <entry>
+        <id>http://arxiv.org/abs/2609.11111v2</id>
+        <published>2026-09-20T00:00:00Z</published>
+        <title>Shared Preprint Alpha</title>
+        <summary>Alpha summary.</summary>
+      </entry>
+      <entry>
+        <id>http://arxiv.org/abs/2609.22222v1</id>
+        <published>2026-09-22T00:00:00Z</published>
+        <title>Distinct Preprint Beta</title>
+        <summary>Beta summary.</summary>
+      </entry>
+    </feed>"""
+
+    def fake_text(url: str, headers: dict[str, str]) -> str:
+        return xml_q1 if "memory" in url else xml_q2
+
+    multi_recent = query_arxiv_recent_multi(
+        ["agent memory", "skill pruning"],
+        days=30,
+        limit=20,
+        max_workers=2,
+        text_fetcher=fake_text,
+    )
+    assert multi_recent["mode"] == "arxiv_recent_multi"
+    assert multi_recent["count"] == 2
+    assert [r["arxiv_id"] for r in multi_recent["results"]] == ["2609.22222", "2609.11111"]
+
+    monkeypatch.setattr("scripts.cite_graph.default_http_json", fake_json)
+    out_json = tmp_path / "multi_seed.json"
+    rc = main(["2310.14152", "2404.00228", "--direction", "citations", "--json-out", str(out_json)])
+    assert rc == 0
+    saved = json.loads(out_json.read_text(encoding="utf-8"))
+    assert saved["counts"]["seeds"] == 2

@@ -7,7 +7,7 @@
 </h3>
 
 <p align="center">
-  <a href="../pyproject.toml"><img src="https://img.shields.io/badge/Version-v0.5.1-0ea5e9?style=flat-square" alt="Version 0.5.1"></a>
+  <a href="../pyproject.toml"><img src="https://img.shields.io/badge/Version-v0.6.0-0ea5e9?style=flat-square" alt="Version 0.6.0"></a>
   <a href="../LICENSE"><img src="https://img.shields.io/badge/License-MIT-f59e0b?style=flat-square" alt="MIT License"></a>
   <a href="https://www.python.org/"><img src="https://img.shields.io/badge/Python-3.10%2B-3776AB?style=flat-square&logo=python&logoColor=white" alt="Python 3.10+"></a>
   <a href="../pyproject.toml"><img src="https://img.shields.io/badge/Core_Deps-零第三方依赖_(纯标准库)-10b981?style=flat-square" alt="Zero Core Dependencies"></a>
@@ -37,9 +37,9 @@
 
 | 七大核心能力 | ResearchFlow 具体机制 | 彻底解决的科研翻车痛点 |
 | :--- | :--- | :--- |
-| **📖 一手源码零损挂载** | `fetch_paper.py` 原封不动解包 arXiv `.tex` 源码、`macros.tex` 并浅克隆官方代码仓，自动生成精确到行号的 `index.md`。 | 告别“800 字摘要→卡片→综述”的传话筒失真与公式脑补。 |
-| **🧭 零盲区文献召回** | `cite_graph.py` 融合 S2 + OpenAlex **三桶时间均衡**、本地 `.bib` 二跳共引雷达（`--scan-bib`）与零延迟 arXiv 流（`--arxiv-recent`）。 | 杜绝漏检 0 引用最新撞车预印本、OpenReview 论文与负面反证研究。 |
-| **🪒 奥卡姆反拼盘 + 独立盲审** | 严控核心机制在 **1–2 个紧耦合原语**，剥离 `Baseline-Clean` 修 Bug，由零历史包袱 `Critical Reviewer` 跑级联 Python 仿真反证。 | 终结“4 个缺陷焊 4 个补丁”的缝合怪与主窗口确认偏误护短。 |
+| **📖 一手源码并发零损挂载** | `fetch_paper.py`（支持 `--batch`、`--workers 4`、`--skip-existing`）多线程并发解包 arXiv `.tex` 源码与官方代码仓，生成精确到行号的 `index.md`。 | 告别“800 字摘要→卡片→综述”传话筒失真与单线程手搓脚本串行拉取耗时。 |
+| **🧭 零盲区并发文献召回** | `cite_graph.py` 支持多种子并发 S2 + OpenAlex **三桶时间均衡**、本地 `.bib` 二跳共引雷达（`--scan-bib`）与多词并发零延迟 arXiv 流（`--arxiv-recent`）。 | 杜绝漏检 0 引用最新撞车预印本、OpenReview 论文与负面反证研究。 |
+| **🪒 奥卡姆反拼盘 + 两轮增量盲审** | 严控 **1–2 个紧耦合原语**，Stage 4 一次性前置确认耦合仿真算力（`.compute_policy.json` 循环复用），执行首轮五刀盲审 + 次轮靶向增量与向量化级联回归复审（最多 2 轮封顶）。 | 终结“4 个缺陷焊 4 个补丁”缝合怪、宿主 CPU 跑 60 分钟慢循环卡死与 3 轮全网重搜空转。 |
 | **🧪 算力确认与防过拟合 `Gate 0`** | 开跑前强制确认算力（绝不擅占宿主本机），在代表性验证分布上做单因子可归因验证，并设**最多 2 轮修正熔断（超限回退 Stage 4 复审 Idea）**。 | 防止盲烧上百卡时跑死路，也杜绝在单一小验证切片上拧阈值过拟合。 |
 | **🛡️ 确定性估时 + 金丝雀 + 审计锁** | 三步纵向切片开发、四维护栏、Gate 2 `run_matrix.py estimate` 确定性卡时乘算（拦截 `>25%` 超支与 `>120m` 巨石包）、`--canary` 首种子早筛与 `audit_lock.json` 代码锁。 | 根治漏算留出集导致估时失真 4 倍、12 小时黑盒大包无法断点和脱审串版。 |
 | **📊 独占心跳看板与四重防编造审计** | `exp_dashboard.py` 自动分配课题独占端口并展示 `live_progress.json` 内层步级心跳（配合 `remote_gpu.py wait` 彻底禁用 `schedule` 盯梢），`audit_exp.py` 强制重绘与全表溯源。 | 消除跨课题端口静默劫持、`0/20` 进度冻结、定时器空烧百万 Token 与 LLM 编造图表数据。 |
@@ -49,6 +49,7 @@
 
 ## 🔥 版本动态
 
+- **`v0.6.0` — Idea 板块（`Stage 1 → 4`）耗时深度提速、耦合仿真算力一次性确认与两轮靶向增量复审**：在不牺牲文献召回率、`L2/L3` 原文代码深度与耦合证伪严谨性的前提下，精准铲除多轮实战剖析定位出的三大时间黑洞：① **Stage 4 前置耦合仿真确认与循环复用（`.compute_policy.json`）**：区分 `<=10s` 纯代数快检与 `>15s` 耦合状态机模拟，首次进入 Stage 4 时暂停请用户一次性确认是否运行及目标位置（`skip_heavy_sim` / `local_cpu` / `local_gpu` / `remote_gpu`），落盘 `.compute_policy.json` 供后续返修循环自动复用，并强制张量向量化与 `<=180s` 硬上限（彻底杜绝上千行纯 Python 慢循环卡死本机 CPU 一小时）；② **首轮全量盲审 vs. 次轮靶向增量与级联回归复审（最多 2 轮封顶）**：废除返修轮“从零重搜全网 + 重读 20 篇未改动论文”的教条，改为传入《变更与删减对照表（Delta Summary）》聚焦反打补丁核查、新增算子靶向查重与全链路耦合回归验算，将纯真实数据经验强弱疑问交由 Stage 5 `Gate 0` 真机裁决；③ **原生并发批处理 CLI 与 Stage 2 单通管线**：升级 [`fetch_paper.py`](../scripts/fetch_paper.py)（`--batch`、多 `--arxiv`、`--workers 4`、`--skip-existing`、`--before-date`）与 [`cite_graph.py`](../scripts/cite_graph.py)（多种子并发合图 + 多词并发 `--arxiv-recent` 自动去重），由单个 `Deep Search & Fetch Subagent` 一通完成检索、并发解包与 `--scan-bib` 补漏。
 - **`v0.5.1` — 论文撰写板块（`Stage 8 → 10`）主窗口上下文极致瘦身**：① [`bib_tool.py`](../scripts/bib_tool.py) 在入库时自动同步生成单行极简速查表 `paper/cite_keys.md`，排大纲与写正文免读数百行 `.bib` 源码；② Stage 9 收紧为仅常驻 4 份轻量核心文件（`08_paper_outline.md` + `07_exp_results.md` + `stage8_writing_conventions.md` + `cite_keys.md`），其余 `04/05/06` 与源码一律按需局部查阅（JIT），避免重复膨胀与早期废案命名污染；③ Stage 10 将 `page-*.png` 编译后逐页视觉版面巡检拆入一次性隔离 `Visual Layout Inspector Subagent` 输出精简文字诊断单，彻底实现主窗口零大图堆积。
 - **`v0.5.0` — 首种子金丝雀早筛、确定性卡时对账、独占心跳看板与四重防编造审计（`Stage 5 → 7B` 深度进化）**：基于长周期多基准端到端实战复盘全面升级实验板块：① Stage 5 升级为代表性验证集弹性单因子可归因对照 + **“最多 2 轮修正硬熔断 → 超限上报 Stage 4 `Critical Reviewer` 复审 Idea”** 防小切片过拟合机制；② Stage 6 建立**已录用顶会/顶刊最高权重优先**的双层文献核查规范，根治“预印本偏食症”；③ [`run_matrix.py`](../scripts/run_matrix.py) 新增 `--canary` 首种子横向早筛波次、`estimate` 确定性步级/留出集乘算估时器（拦截 `>25%` 预算超支与 `>120m` 粗粒度巨石包）及 `artifact_hashes` 产出文件 SHA-256 血统登记；④ [`remote_gpu.py wait`](../scripts/remote_gpu.py) 支持短任务本地 Python 零 Token 阻塞等待，并在 Stage 5 & 7B 全面禁止自挂 `schedule` 定时器盯梢；⑤ [`exp_dashboard.py`](../scripts/exp_dashboard.py) 实现 `SO_EXCLUSIVEADDRUSE` 课题独占端口自动分配、页面课题名高亮标识与 `live_progress.json` 子步骤实时心跳条；⑥ [`audit_exp.py`](../scripts/audit_exp.py) 升级四重防造假铁桶（无短路 AST 序列/字典硬编码拦截、账本数据血统校验、`--replot` 干净重绘核验与 `--require-table-evidence` 定量表格强制溯源）。
 - **`v0.4.0` — 同方向顶会写法画像、防缝合怪 `.bib` 核验与样式锁定 LaTeX 论文闭环（`Stage 8 → 10`）**：新增零依赖工具 [`bib_tool.py`](../scripts/bib_tool.py)（联查 CrossRef/S2/OpenAlex/arXiv 拉取真实 BibTeX、自动将预印本升级为正式顶会版、不短路三维联合防“缝合怪”校验、抽取引用原句配对真实摘要供盲审）与 [`audit_paper.py`](../scripts/audit_paper.py)（官方 `.sty/.cls/.bst` SHA-256 防篡改锁、防 Desk-Reject 缩版宏拦截、`mean ± std` 三线表 `% @evidence` 溯源、兼容 MiKTeX/TeX Live 四步编译、`rf:body_end` 精确正文页数核定与 `pdftoppm` 页面光栅化），内置 6 套官方会议模板（`neurips`、`iclr`、`icml`、`cvpr`、`acl`、`arxiv` 及自定义模板接入协议），并无缝支持将初稿 PDF 导入 [Sivia](https://github.com/exsinger-hub/Sivia) 生成可编辑方法架构图回填。
@@ -139,9 +140,9 @@ flowchart TB
 | 阶段 | 技能入口 | 核心认知与防漂移机制 | 核心落盘产物 |
 | :--- | :--- | :--- | :--- |
 | **阶段 1**<br/>方向广搜与定界 | [`idea-stage1-landscape`](../skills/idea-stage1-landscape/SKILL.md) | 综述优先梳理分类树（或 **1–3 篇种子论文直入**）；先铺垫精确形式化定义，锁定 `A → B → C` 问题分支。 | `01_scope.md` |
-| **阶段 2**<br/>四视角动态建图 | [`idea-stage2-literature-map`](../skills/idea-stage2-literature-map/SKILL.md) | 三桶引文网 + `--arxiv-recent` + OpenReview + 正逆对偶算子 + 负面反证 + `--scan-bib` 二跳共引雷达；并行 `L1–L3` 原文与代码审计。 | `02_paper_map.md`<br/>`papers/*/notes.md` |
+| **阶段 2**<br/>四视角动态建图 | [`idea-stage2-literature-map`](../skills/idea-stage2-literature-map/SKILL.md) | 单通完成多种子并发三桶引文网 + 多词并发 `--arxiv-recent` + OpenReview + 正逆对偶/反证检索 + `fetch_paper.py --batch` 并发解包 + `--scan-bib` 二跳补漏；并行 `L1–L3` 精读。 | `02_paper_map.md`<br/>`papers/*/notes.md` |
 | **阶段 3**<br/>受约束极简构思 | [`idea-stage3-ideation`](../skills/idea-stage3-ideation/SKILL.md) | 文献冲突破局与基线代码手术；**1–2 个原语极简上限**；剥离 `Baseline-Clean`；新算子强制回跳查重；区分 `Explore/Challenge/Refine/Pivot`。 | `03_idea_discussion.md` |
-| **阶段 4**<br/>独立级联反证 | [`idea-stage4-review-handoff`](../skills/idea-stage4-review-handoff/SKILL.md) | 零历史包袱 `Critical Reviewer`：最小创新核剥离、近邻 `L2` 附录查重、初等闭式占优检验、级联 Python 仿真及 `Gate 0` 先导设计。 | `04_handoff.md`<br/>`critical_review.md` |
+| **阶段 4**<br/>独立级联反证 | [`idea-stage4-review-handoff`](../skills/idea-stage4-review-handoff/SKILL.md) | `⏸️` **首次一次性确认耦合仿真算力（`.compute_policy.json` 循环复用）**。首轮零历史五刀盲审 + 次轮靶向增量查重与向量化级联回归（最多 2 轮封顶）；导出 `Gate 0` 先导接力包。 | `04_handoff.md`<br/>`critical_review.md` |
 
 ### 第二板块：先导定型、实验设计与保真执行（`Stage 5 → 7B`）
 
@@ -220,14 +221,13 @@ export OPENALEX_EMAIL="you@university.edu"      # 加入 OpenAlex Polite Pool �
 [`scripts/`](../scripts/) 下全部 **8 个脚本** 均可在任意终端或由 Agent 独立调用：
 
 ```bash
-# 1. 文献检索雷达：三桶均衡引文网、本地 .bib 二跳共引扫描、近 30 天零延迟 arXiv 预印本流
-python scripts/cite_graph.py 2310.14152 --direction both --limit 40 --out search_logs/olora.md
+# 1. 文献检索雷达：多种子并发三桶引文网、本地 .bib 二跳共引扫描、多词并发零延迟 arXiv 预印本流
+python scripts/cite_graph.py 2310.14152 2404.00228 --direction both --limit 40 --workers 4 --out search_logs/seeds.md
 python scripts/cite_graph.py --scan-bib workspaces/demo --year-min 2024 --limit 25
-python scripts/cite_graph.py --arxiv-recent "continual learning lora" --days 30
+python scripts/cite_graph.py --arxiv-recent "continual learning lora" --arxiv-recent "subspace merging" --days 30
 
-# 2. 原始论文解包：无损提取 .tex 源码、构建行号导航 index.md、浅克隆官方代码库
-python scripts/fetch_paper.py --arxiv 2404.00228 --workspace workspaces/demo --slug 2024_inflora \
-  --repo https://github.com/liangyanshuo/InfLoRA --role "Direct Baseline"
+# 2. 原始论文并发解包：通过 --batch 清单或多 --arxiv 并发无损提取 .tex 源码、生成 index.md 并浅克隆官方代码仓
+python scripts/fetch_paper.py --workspace workspaces/demo --batch workspaces/demo/search_logs/stage2_fetch_batch.json --workers 4 --skip-existing
 
 # 3. 远程 GPU 运维、确定性卡时对账与首种子金丝雀多卡队列
 python scripts/remote_gpu.py init --workspace workspaces/demo --ssh "ssh -p 51263 root@gpu.host" --password-env RF_PW

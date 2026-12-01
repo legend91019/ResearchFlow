@@ -8,6 +8,7 @@ while generating a line-accurate `index.md` for sections, macros, tables, and fo
 from __future__ import annotations
 
 import argparse
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, timezone
 import gzip
 import hashlib
@@ -474,6 +475,50 @@ def _init_notes_if_missing(paper_dir: Path, meta: dict[str, Any], role: str, rep
     notes_path.write_text(content, encoding="utf-8")
 
 
+def _find_existing_paper_dir(
+    workspace: Path,
+    *,
+    slug: str = "",
+    arxiv: str = "",
+    repo_url: str = "",
+    before_date: str = "",
+) -> Path | None:
+    papers_root = workspace / "papers"
+    if not papers_root.is_dir():
+        return None
+
+    def _valid_dir(cdir: Path, expected_aid: str = "") -> bool:
+        meta_file = cdir / "metadata.json"
+        idx_file = cdir / "index.md"
+        repo_ok = (not repo_url.strip()) or (cdir / "repo" / ".git").exists()
+        if not (meta_file.is_file() and idx_file.is_file() and repo_ok):
+            return False
+        try:
+            m = json.loads(meta_file.read_text(encoding="utf-8"))
+        except Exception:
+            return False
+        if expected_aid and str(m.get("arxiv_id") or "").strip() != expected_aid:
+            return False
+        pub_day = str(m.get("published") or "")[:10]
+        if before_date and len(pub_day) == 10 and pub_day >= before_date:
+            raise ValueError(
+                f"Temporal cutoff violation: cached paper {cdir.name} published {pub_day} >= --before-date {before_date}"
+            )
+        return True
+
+    if slug:
+        cand = (papers_root / slug).resolve()
+        if _valid_dir(cand):
+            return cand
+
+    if arxiv and not slug:
+        aid = normalize_arxiv_id(arxiv)
+        for sub in sorted(papers_root.iterdir()):
+            if sub.is_dir() and _valid_dir(sub, expected_aid=aid):
+                return sub
+    return None
+
+
 def fetch_and_index_paper(
     *,
     workspace: Path,
@@ -484,17 +529,37 @@ def fetch_and_index_paper(
     repo_url: str = "",
     with_pdf: bool = False,
     role: str = "Recent Frontier",
+    before_date: str = "",
+    skip_existing: bool = False,
     downloader: BytesDownloader | None = None,
 ) -> Path:
     if downloader is None:
         downloader = default_download
+    if before_date and not re.fullmatch(r"\d{4}-\d{2}-\d{2}", before_date):
+        raise ValueError(f"--before-date must use YYYY-MM-DD format, got {before_date!r}")
     if not any((arxiv, pdf_url, local_pdf)):
         raise ValueError("Specify one of --arxiv, --pdf-url, or --local-pdf")
+
+    if skip_existing:
+        existing = _find_existing_paper_dir(
+            workspace,
+            slug=slug,
+            arxiv=arxiv,
+            repo_url=repo_url,
+            before_date=before_date,
+        )
+        if existing is not None:
+            return existing
 
     meta: dict[str, Any] = {"fetched_at": datetime.now(timezone.utc).isoformat(timespec="seconds")}
     if arxiv:
         aid = normalize_arxiv_id(arxiv)
         meta.update(fetch_arxiv_metadata(aid, downloader=downloader))
+        pub_day = str(meta.get("published") or "")[:10]
+        if before_date and len(pub_day) == 10 and pub_day >= before_date:
+            raise ValueError(
+                f"Temporal cutoff violation: arXiv:{aid} published {pub_day} >= --before-date {before_date}"
+            )
         paper_slug = slug or slugify(f"{meta.get('year') or ''}_{aid.replace('/', '_')}")
     elif local_pdf:
         src_pdf = Path(local_pdf).resolve()
@@ -508,6 +573,11 @@ def fetch_and_index_paper(
 
     meta["slug"] = paper_slug
     paper_dir = (workspace / "papers" / paper_slug).resolve()
+    if skip_existing:
+        repo_ok = (not repo_url.strip()) or (paper_dir / "repo" / ".git").exists()
+        if (cand_ok := (paper_dir / "metadata.json").is_file() and (paper_dir / "index.md").is_file()) and repo_ok:
+            _ = cand_ok
+            return paper_dir
     source_dir = paper_dir / "source"
     pdf_path = paper_dir / "paper.pdf"
     paper_dir.mkdir(parents=True, exist_ok=True)
@@ -545,27 +615,172 @@ def fetch_and_index_paper(
     return paper_dir
 
 
+def fetch_papers_batch(
+    workspace: Path,
+    specs: list[dict[str, Any]],
+    *,
+    max_workers: int = 4,
+    before_date: str = "",
+    skip_existing: bool = True,
+    with_pdf: bool = False,
+    downloader: BytesDownloader | None = None,
+) -> dict[str, Any]:
+    """Concurrently fetch, unpack, index, and shallow-clone multiple papers in parallel."""
+    if not specs:
+        raise ValueError("Batch specification list is empty.")
+    eff_workers = max(1, min(int(max_workers or 4), 8, len(specs)))
+
+    results: list[dict[str, Any]] = []
+    errors: list[dict[str, Any]] = []
+    skipped = 0
+
+    def _task(idx: int, item: dict[str, Any]) -> tuple[int, dict[str, Any] | None, dict[str, Any] | None, bool]:
+        arxiv_id = str(item.get("arxiv") or item.get("arxiv_id") or "").strip()
+        pdf_u = str(item.get("pdf_url") or "").strip()
+        loc_p = str(item.get("local_pdf") or "").strip()
+        sl = str(item.get("slug") or "").strip()
+        rp = str(item.get("repo") or item.get("repo_url") or "").strip()
+        rl = str(item.get("role") or "Recent Frontier").strip()
+        wp = bool(item.get("with_pdf", with_pdf))
+        label = sl or arxiv_id or pdf_u or loc_p or f"item_{idx}"
+
+        try:
+            existed_before = (
+                _find_existing_paper_dir(
+                    workspace,
+                    slug=sl,
+                    arxiv=arxiv_id,
+                    repo_url=rp,
+                    before_date=before_date,
+                )
+                is not None
+                if skip_existing
+                else False
+            )
+            pdir = fetch_and_index_paper(
+                workspace=workspace,
+                arxiv=arxiv_id,
+                pdf_url=pdf_u,
+                local_pdf=loc_p,
+                slug=sl,
+                repo_url=rp,
+                with_pdf=wp,
+                role=rl,
+                before_date=before_date,
+                skip_existing=skip_existing,
+                downloader=downloader,
+            )
+            return (
+                idx,
+                {
+                    "slug": pdir.name,
+                    "paper_dir": str(pdir),
+                    "index_md": str(pdir / "index.md"),
+                    "skipped_existing": existed_before,
+                },
+                None,
+                existed_before,
+            )
+        except Exception as exc:
+            return idx, None, {"target": label, "error": str(exc)}, False
+
+    ordered: list[tuple[int, dict[str, Any] | None, dict[str, Any] | None, bool]] = []
+    with ThreadPoolExecutor(max_workers=eff_workers) as pool:
+        futs = [pool.submit(_task, idx, spec) for idx, spec in enumerate(specs)]
+        for fut in as_completed(futs):
+            ordered.append(fut.result())
+
+    for _, ok_rec, err_rec, was_skipped in sorted(ordered, key=lambda x: x[0]):
+        if ok_rec is not None:
+            results.append(ok_rec)
+            if was_skipped:
+                skipped += 1
+        elif err_rec is not None:
+            errors.append(err_rec)
+
+    return {
+        "status": "ok" if not errors else ("partial_failure" if results else "failed"),
+        "total": len(specs),
+        "succeeded": len(results),
+        "skipped_existing": skipped,
+        "failed": len(errors),
+        "papers": results,
+        "errors": errors,
+    }
+
+
+def _load_batch_specs(batch_path: Path) -> list[dict[str, Any]]:
+    raw = json.loads(batch_path.read_text(encoding="utf-8"))
+    items = raw.get("papers") if isinstance(raw, dict) else raw
+    if not isinstance(items, list):
+        raise ValueError(f"Batch file {batch_path} must be a JSON list of objects or `{{\"papers\": [...]}}`.")
+    out: list[dict[str, Any]] = []
+    for elem in items:
+        if isinstance(elem, str):
+            out.append({"arxiv": elem})
+        elif isinstance(elem, dict):
+            out.append(elem)
+    return out
+
+
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Download paper source/PDF, generate line index, and clone official repo.")
-    parser.add_argument("--arxiv", default="", help="arXiv ID or URL (e.g. 2310.06762)")
+    parser = argparse.ArgumentParser(
+        description="Download paper source/PDF, generate line index, and clone official repo (supports concurrent --batch)."
+    )
+    parser.add_argument(
+        "--arxiv",
+        action="append",
+        default=[],
+        help="arXiv ID or URL (repeatable or comma-separated for parallel batch fetch, e.g. 2310.06762).",
+    )
+    parser.add_argument("--batch", default="", help="JSON file listing multiple papers (`[{\"arxiv\": ..., \"slug\": ..., \"repo\": ...}]`).")
+    parser.add_argument("--workers", type=int, default=4, help="Parallel worker count for batch fetching (default: 4).")
+    parser.add_argument("--before-date", default="", help="Optional strict exclusive YYYY-MM-DD cutoff guard for backtesting.")
+    parser.add_argument("--skip-existing", action="store_true", help="Skip downloading if `<slug>/index.md` already exists.")
     parser.add_argument("--pdf-url", default="", help="Direct HTTPS URL to a PDF paper")
     parser.add_argument("--local-pdf", default="", help="Path to a local PDF file")
     parser.add_argument("--workspace", required=True, help="Target workspace folder (e.g. workspaces/cl_peft)")
-    parser.add_argument("--slug", default="", help="Folder slug under <workspace>/papers/<slug>")
+    parser.add_argument("--slug", default="", help="Folder slug under <workspace>/papers/<slug> (single-paper mode)")
     parser.add_argument("--repo", default="", help="Official GitHub/GitLab HTTPS repo URL to shallow-clone")
     parser.add_argument("--with-pdf", action="store_true", help="Also download paper.pdf alongside LaTeX source")
     parser.add_argument("--role", default="Recent Frontier", help="Initial role label in notes.md")
     args = parser.parse_args(argv)
 
+    arxiv_ids: list[str] = []
+    for raw_a in args.arxiv or []:
+        for tok in str(raw_a).split(","):
+            if tok.strip():
+                arxiv_ids.append(tok.strip())
+
+    if args.batch.strip() or len(arxiv_ids) > 1:
+        specs: list[dict[str, Any]] = []
+        if args.batch.strip():
+            specs.extend(_load_batch_specs(Path(args.batch).resolve()))
+        for aid in arxiv_ids:
+            specs.append({"arxiv": aid, "role": args.role, "with_pdf": args.with_pdf})
+        summary = fetch_papers_batch(
+            workspace=Path(args.workspace),
+            specs=specs,
+            max_workers=args.workers,
+            before_date=args.before_date.strip(),
+            skip_existing=bool(args.skip_existing),
+            with_pdf=args.with_pdf,
+        )
+        print(json.dumps(summary, indent=2, ensure_ascii=False))
+        return 0 if summary["status"] != "failed" else 1
+
+    single_arxiv = arxiv_ids[0] if arxiv_ids else ""
     paper_dir = fetch_and_index_paper(
         workspace=Path(args.workspace),
-        arxiv=args.arxiv,
+        arxiv=single_arxiv,
         pdf_url=args.pdf_url,
         local_pdf=args.local_pdf,
         slug=args.slug,
         repo_url=args.repo,
         with_pdf=args.with_pdf,
         role=args.role,
+        before_date=args.before_date.strip(),
+        skip_existing=bool(args.skip_existing),
     )
     print(f"Prepared paper at: {paper_dir}")
     print(f"  Index: {paper_dir / 'index.md'}")

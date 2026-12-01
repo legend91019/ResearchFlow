@@ -16,6 +16,7 @@ Zero third-party dependencies (Python 3.10+ standard library only).
 from __future__ import annotations
 
 import argparse
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import asdict, dataclass, field
 from datetime import datetime, timedelta, timezone
 import json
@@ -1028,6 +1029,164 @@ def query_arxiv_recent(
     }
 
 
+def query_arxiv_recent_multi(
+    queries: list[str],
+    *,
+    categories: str = "",
+    days: int = 30,
+    limit: int = 30,
+    before_date: str = "",
+    max_workers: int = 4,
+    text_fetcher: TextFetcher | None = None,
+) -> dict[str, Any]:
+    """Concurrently execute multiple `--arxiv-recent` queries and deduplicate results."""
+    clean_qs = [q.strip() for q in queries if q and q.strip()]
+    if not clean_qs:
+        raise ValueError("--arxiv-recent requires at least one non-empty query")
+    if len(clean_qs) == 1:
+        return query_arxiv_recent(
+            clean_qs[0],
+            categories=categories,
+            days=days,
+            limit=limit,
+            before_date=before_date,
+            text_fetcher=text_fetcher,
+        )
+
+    eff_workers = max(1, min(int(max_workers or 4), 6, len(clean_qs)))
+    sub_payloads: list[tuple[int, dict[str, Any]]] = []
+    with ThreadPoolExecutor(max_workers=eff_workers) as pool:
+        futs = {
+            pool.submit(
+                query_arxiv_recent,
+                q,
+                categories=categories,
+                days=days,
+                limit=limit,
+                before_date=before_date,
+                text_fetcher=text_fetcher,
+            ): idx
+            for idx, q in enumerate(clean_qs)
+        }
+        for fut in as_completed(futs):
+            sub_payloads.append((futs[fut], fut.result()))
+
+    all_nodes: list[PaperNode] = []
+    compiled_qs: list[str] = []
+    for _, pl in sorted(sub_payloads, key=lambda x: x[0]):
+        compiled_qs.append(str(pl.get("search_query", "")))
+        for raw_d in pl.get("results") or []:
+            all_nodes.append(PaperNode(**raw_d))
+
+    merged = deduplicate_nodes(all_nodes, before_date=before_date)
+    merged.sort(key=lambda n: (n.published_date or "", n.year), reverse=True)
+    capped = merged[: max(1, limit)]
+    return {
+        "generated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "mode": "arxiv_recent_multi",
+        "queries": clean_qs,
+        "search_query": " || ".join(compiled_qs),
+        "before_date": before_date,
+        "count": len(capped),
+        "results": [asdict(n) for n in capped],
+    }
+
+
+def build_multi_seed_citation_graph(
+    identifiers: list[str],
+    *,
+    direction: str = "both",
+    limit: int = 40,
+    year_min: int = 0,
+    year_max: int = 0,
+    before_date: str = "",
+    s2_api_key: str = "",
+    openalex_email: str = "",
+    max_workers: int = 4,
+    fetcher: JsonFetcher | None = None,
+) -> dict[str, Any]:
+    """Concurrently query multiple seed papers and merge/deduplicate their citation graphs."""
+    clean_ids = [i.strip() for i in identifiers if i and i.strip()]
+    if not clean_ids:
+        raise ValueError("Provide at least one seed identifier.")
+    if len(clean_ids) == 1:
+        return build_citation_graph(
+            clean_ids[0],
+            direction=direction,
+            limit=limit,
+            year_min=year_min,
+            year_max=year_max,
+            before_date=before_date,
+            s2_api_key=s2_api_key,
+            openalex_email=openalex_email,
+            fetcher=fetcher,
+        )
+
+    eff_workers = max(1, min(int(max_workers or 4), 6, len(clean_ids)))
+    ordered: list[tuple[int, dict[str, Any]]] = []
+    warnings: list[str] = []
+    with ThreadPoolExecutor(max_workers=eff_workers) as pool:
+        futs = {
+            pool.submit(
+                build_citation_graph,
+                ident,
+                direction=direction,
+                limit=limit,
+                year_min=year_min,
+                year_max=year_max,
+                before_date=before_date,
+                s2_api_key=s2_api_key,
+                openalex_email=openalex_email,
+                fetcher=fetcher,
+            ): (idx, ident)
+            for idx, ident in enumerate(clean_ids)
+        }
+        for fut in as_completed(futs):
+            idx, ident = futs[fut]
+            try:
+                ordered.append((idx, fut.result()))
+            except Exception as exc:
+                warnings.append(f"Seed {ident!r} failed: {exc}")
+
+    if not ordered:
+        raise RuntimeError(f"All seed citation queries failed: {'; '.join(warnings)}")
+
+    seeds: list[dict[str, Any]] = []
+    ref_nodes: list[PaperNode] = []
+    cite_nodes: list[PaperNode] = []
+    for _, gr in sorted(ordered, key=lambda x: x[0]):
+        seeds.append(gr["seed"])
+        warnings.extend(gr.get("warnings") or [])
+        for r in gr.get("references") or []:
+            ref_nodes.append(PaperNode(**r))
+        for c in gr.get("citations") or []:
+            cite_nodes.append(PaperNode(**c))
+
+    dedup_refs = deduplicate_nodes(ref_nodes, year_min=year_min, year_max=year_max, before_date=before_date)
+    dedup_cites = deduplicate_nodes(cite_nodes, year_min=year_min, year_max=year_max, before_date=before_date)
+    dedup_refs.sort(key=lambda n: (n.year, n.citation_count), reverse=True)
+    selected_refs = dedup_refs[: max(1, limit)]
+    selected_cites = _select_balanced_citations(dedup_cites, max(1, limit))
+
+    return {
+        "generated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "mode": "multi_seed_graph",
+        "query": {
+            "inputs": clean_ids,
+            "direction": direction,
+            "year_min": year_min,
+            "year_max": year_max,
+            "before_date": before_date,
+        },
+        "seeds": seeds,
+        "seed": seeds[0],
+        "references": [asdict(n) for n in selected_refs],
+        "citations": [asdict(n) for n in selected_cites],
+        "counts": {"seeds": len(seeds), "references": len(selected_refs), "citations": len(selected_cites)},
+        "warnings": warnings,
+    }
+
+
 def render_arxiv_recent_markdown(payload: dict[str, Any], *, with_abstracts: bool = False) -> str:
     lines = [
         "# Direct arXiv Preprint Stream (`--arxiv-recent`)",
@@ -1057,16 +1216,26 @@ def render_arxiv_recent_markdown(payload: dict[str, Any], *, with_abstracts: boo
 
 
 def render_markdown(graph: dict[str, Any], *, with_abstracts: bool = False) -> str:
-    seed = graph["seed"]
-    authors = ", ".join(seed.get("authors") or []) or "Unknown"
-    lines = [
-        f"# Citation Graph — {seed['title']}",
-        "",
-        f"- **Seed ID**: `{seed.get('arxiv_id') or seed.get('doi') or seed.get('s2_id')}`",
-        f"- **Authors / Year / Venue**: {authors} ({seed.get('year') or '?'}, {seed.get('venue') or 'n/a'})",
-        f"- **Total Citations Reported**: {seed.get('citation_count', 0)}",
-        f"- **Retrieved**: {graph['counts']['references']} references, {graph['counts']['citations']} citing papers",
-    ]
+    seeds_list = graph.get("seeds")
+    if isinstance(seeds_list, list) and len(seeds_list) > 1:
+        seed_titles = "; ".join(f"{s.get('title', '?')} (`{s.get('arxiv_id') or s.get('doi') or s.get('s2_id')}`)" for s in seeds_list)
+        lines = [
+            f"# Merged Multi-Seed Citation Graph ({len(seeds_list)} Seeds)",
+            "",
+            f"- **Seeds**: {seed_titles}",
+            f"- **Merged Deduplicated**: {graph['counts']['references']} references, {graph['counts']['citations']} citing papers",
+        ]
+    else:
+        seed = graph["seed"]
+        authors = ", ".join(seed.get("authors") or []) or "Unknown"
+        lines = [
+            f"# Citation Graph — {seed['title']}",
+            "",
+            f"- **Seed ID**: `{seed.get('arxiv_id') or seed.get('doi') or seed.get('s2_id')}`",
+            f"- **Authors / Year / Venue**: {authors} ({seed.get('year') or '?'}, {seed.get('venue') or 'n/a'})",
+            f"- **Total Citations Reported**: {seed.get('citation_count', 0)}",
+            f"- **Retrieved**: {graph['counts']['references']} references, {graph['counts']['citations']} citing papers",
+        ]
     if graph["query"].get("before_date"):
         lines.append(f"- **Temporal Cutoff**: `< {graph['query']['before_date']}`")
     if graph.get("warnings"):
@@ -1123,11 +1292,16 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description="Bidirectional citation graph (S2 + OpenAlex), local 2-hop .bib radar, and zero-lag arXiv stream."
     )
-    parser.add_argument("identifier", nargs="?", default="", help="arXiv ID/URL, DOI, or S2 Paper ID")
+    parser.add_argument("identifiers", nargs="*", default=[], help="One or more arXiv IDs/URLs, DOIs, or S2 Paper IDs")
     parser.add_argument("--title", default="", help="Resolve seed paper by exact/approximate title")
     parser.add_argument("--scan-bib", default="", help="Scan workspace/papers .bib files for unarchived co-citations")
     parser.add_argument("--keyword", default="", help="Regex filter for --scan-bib (e.g. 'drift|contract|merge')")
-    parser.add_argument("--arxiv-recent", default="", help="Direct arXiv API query sorted by submittedDate descending")
+    parser.add_argument(
+        "--arxiv-recent",
+        action="append",
+        default=[],
+        help="Direct arXiv API query sorted by submittedDate descending (repeatable for parallel multi-query merge)",
+    )
     parser.add_argument("--categories", default="", help="Comma-separated arXiv categories for --arxiv-recent")
     parser.add_argument("--days", type=int, default=30, help="Lookback window in days for --arxiv-recent (0 = all time)")
     parser.add_argument("--direction", choices=("both", "references", "citations"), default="both")
@@ -1135,6 +1309,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--year-min", type=int, default=0, help="Minimum publication year filter")
     parser.add_argument("--year-max", type=int, default=0, help="Maximum publication year filter")
     parser.add_argument("--before-date", default="", help="Strict exclusive cutoff date YYYY-MM-DD for backtesting")
+    parser.add_argument("--workers", type=int, default=4, help="Parallel worker count for multi-seed/multi-query runs")
     parser.add_argument("--with-abstracts", action="store_true", help="Include abstract snippets in Markdown")
     parser.add_argument("--out", default="", help="Write Markdown report to file path")
     parser.add_argument("--json-out", default="", help="Write structured JSON payload to file path")
@@ -1153,30 +1328,54 @@ def main(argv: list[str] | None = None) -> int:
         _write_outputs(md, payload, args.out, args.json_out)
         return 0
 
-    if args.arxiv_recent.strip():
-        payload = query_arxiv_recent(
-            args.arxiv_recent.strip(),
+    recent_qs = [q.strip() for q in (args.arxiv_recent or []) if q and q.strip()]
+    if recent_qs:
+        payload = query_arxiv_recent_multi(
+            recent_qs,
             categories=args.categories.strip(),
             days=max(0, args.days),
             limit=max(1, args.limit),
             before_date=args.before_date.strip(),
+            max_workers=args.workers,
         )
         md = render_arxiv_recent_markdown(payload, with_abstracts=args.with_abstracts)
         _write_outputs(md, payload, args.out, args.json_out)
         return 0
 
-    target = args.title.strip() or args.identifier.strip()
-    if not target:
+    raw_ids: list[str] = []
+    for raw_i in args.identifiers or []:
+        for tok in str(raw_i).split(","):
+            if tok.strip():
+                raw_ids.append(tok.strip())
+
+    if args.title.strip():
+        s2_key = os.environ.get("S2_API_KEY", "").strip()
+        oa_email = os.environ.get("OPENALEX_EMAIL", "").strip()
+        graph = build_citation_graph(
+            args.title.strip(),
+            is_title=True,
+            direction=args.direction,
+            limit=max(1, args.limit),
+            year_min=max(0, args.year_min),
+            year_max=max(0, args.year_max),
+            before_date=args.before_date.strip(),
+            s2_api_key=s2_key,
+            openalex_email=oa_email,
+        )
+        md = render_markdown(graph, with_abstracts=args.with_abstracts)
+        _write_outputs(md, graph, args.out, args.json_out)
+        return 0
+
+    if not raw_ids:
         parser.error(
-            "Provide a paper identifier, --title '<paper title>', --scan-bib <workspace>, or --arxiv-recent '<query>'"
+            "Provide paper identifier(s), --title '<paper title>', --scan-bib <workspace>, or --arxiv-recent '<query>'"
         )
 
     s2_key = os.environ.get("S2_API_KEY", "").strip()
     oa_email = os.environ.get("OPENALEX_EMAIL", "").strip()
 
-    graph = build_citation_graph(
-        target,
-        is_title=bool(args.title.strip()),
+    graph = build_multi_seed_citation_graph(
+        raw_ids,
         direction=args.direction,
         limit=max(1, args.limit),
         year_min=max(0, args.year_min),
@@ -1184,6 +1383,7 @@ def main(argv: list[str] | None = None) -> int:
         before_date=args.before_date.strip(),
         s2_api_key=s2_key,
         openalex_email=oa_email,
+        max_workers=args.workers,
     )
     md = render_markdown(graph, with_abstracts=args.with_abstracts)
     _write_outputs(md, graph, args.out, args.json_out)

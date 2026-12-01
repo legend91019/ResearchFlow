@@ -52,7 +52,7 @@ description: Stage 3 of ResearchFlow Ideation. Guides parsimonious, evidence-tet
 
 3. **新增子机制强制回跳查重（Mandatory Component Search-Back）**
    - 一旦 Stage 3 讨论（或 Stage 4 返修）新引入了某个在 Stage 2 未曾专门检索过的子技术、数学正则项或物理守恒算子：
-   - **必须当场暂停定稿**，剥离原业务包装词，用该子机制的通用学术术语（含正逆对偶概念，如 `split/relocation <-> merge/absorption`、`context adaptation <-> memory pruning`）执行一轮宿主搜索 + `python scripts/cite_graph.py --scan-bib workspaces/<project> --keyword "<regex>"`（回测模式加 `--before-date`），若发现高相关前人工作立即调用 `fetch_paper.py` 升档核对，绝不允许盲目并入。
+   - **必须当场暂停定稿**，剥离原业务包装词，用该子机制的通用学术术语（含正逆对偶概念，如 `split/relocation <-> merge/absorption`、`context adaptation <-> memory pruning`）执行一轮宿主搜索 + 多词并行预印本流 `python scripts/cite_graph.py --arxiv-recent "<term>" --arxiv-recent "<dual_term>" --days 60` + `python scripts/cite_graph.py --scan-bib workspaces/<project> --keyword "<regex>"`（回测模式加 `--before-date`），若发现高相关前人工作立即调用 `fetch_paper.py --arxiv ... --skip-existing` 并发拉取升档核对，绝不允许盲目并入。
 
 ---
 

@@ -12,9 +12,9 @@ description: Stage 5 of ResearchFlow Experimentation. Pauses to confirm pilot co
 ## 一、Step 1：算力与验证分布前置确认（⏸️ 强制停顿节点 — 严禁擅跑宿主本机）
 
 1. 读取 `workspaces/<project>/04_handoff.md`（重点核对第 2 节核心公式/代码坐标与第 3 节 `Gate 0` 设置及 Go/No-Go 门槛）与 `03_idea_discussion.md`。
-2. **算力边界铁律**：
-   - **严禁未经用户明确授权直接在宿主本机（Host CPU 或本机 GPU）上运行模型训练、推理或下载大模型权重**！
-   - 除非用户在**当前指令**中已经明确提供了本次 `Gate 0` 的远程 SSH 连接信息（或明确指示使用已初始化的 `.remote_host.json` / 指定本机设备），否则**必须先停下来向用户简明汇报 `Gate 0` 拟跑的模型、代表性验证集构成、对照项与预计时长（常规 `1–6h` 或半天内），询问本次先导实验使用的计算资源（如远程 GPU SSH 串与密码/密钥）**。
+2. **算力边界铁律（承接 `.compute_policy.json` 与 `.remote_host.json`）**：
+   - **严禁未经用户明确授权直接在宿主本机（Host CPU 或本机 GPU）上运行真实模型训练、推理或下载大模型权重**！（注意：即便 Stage 4 的 `.compute_policy.json` 曾允许在 `local_cpu` 跑 3 分钟合成数学仿真，也**绝不代表**允许在宿主本机跑 Stage 5 真实大模型先导实验！）
+   - 若 Stage 4 已绑定远程 GPU（存在 `.remote_host.json` 且 `.compute_policy.json` 为 `remote_gpu`），向用户简明汇报 `Gate 0` 拟跑的模型、代表性验证集构成、对照项与预计时长（常规 `1–6h` 或半天内），请用户一键确认是否直接沿用该远程 GPU 启动；否则请用户提供本次 `Gate 0` 使用的远程 GPU SSH 连接或明确指定设备。
 
 ---
 
@@ -72,7 +72,7 @@ description: Stage 5 of ResearchFlow Experimentation. Pauses to confirm pilot co
    - **严禁在同一小验证切片上连续拧核宽、准入阈值、混合权重去“凑过门槛”**！凡调整超参或门控规则，必须在预设留出的另一半未见验证子集（验证集 B）上确认无退化。
 2. **满 3 轮未达标硬熔断（Escalation to Stage 4 Idea Review）**：
    - 若经过 **`Gate 0 → Gate 0b → Gate 0c` 共 3 轮** 后，候选核心机制仍无法在不外挂新规则补丁的前提下稳定跑赢 `Baseline-Clean`（或正负子簇严重顾此失彼）：**立即触发硬熔断，绝对禁止继续开 `Gate 0d / 0e` 硬磨**！
-   - 必须如实汇总 3 轮实测反证数据，**派生零历史包袱的 Stage 4 `Critical Reviewer Subagent`**（参照 `skills/idea-stage4-review-handoff/SKILL.md`）结合真机失败现象重新审视 Idea 核心假设本身是否存在根本性边界缺陷，再停顿向用户汇报审查结论与抉择选项。
+   - 必须如实汇总 3 轮实测反证数据，**派生历史隔离的 Stage 4 `Critical Reviewer Subagent`**（参照 `skills/idea-stage4-review-handoff/SKILL.md`，仿真算力直接沿用已落盘的 `.compute_policy.json` 无需重复询问硬件）结合真机失败现象重新审视 Idea 核心假设本身是否存在根本性边界缺陷，再停顿向用户汇报审查结论与抉择选项。
 
 ### 三选一最终定型裁决（暂停等待用户拍板）
 参照 `templates/05_pilot_report.md` 如实撰写 `workspaces/<project>/05_pilot_report.md`（严禁报喜不报忧），给出三选一裁决并**暂停等待用户拍板**：

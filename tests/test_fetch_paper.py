@@ -9,6 +9,8 @@ import pytest
 
 from scripts.fetch_paper import (
     fetch_and_index_paper,
+    fetch_papers_batch,
+    main,
     normalize_arxiv_id,
     unpack_eprint_payload,
     validate_public_url,
@@ -166,3 +168,67 @@ def test_single_gzipped_tex_and_pdf_fallback(tmp_path: Path) -> None:
     pdf_index = (pdf_dir / "index.md").read_text(encoding="utf-8")
     assert "source/pdf_extracted.txt" in pdf_index
     assert "1 Introduction" in pdf_index
+
+
+def test_fetch_papers_batch_concurrent_skip_existing_and_cutoff(tmp_path: Path, monkeypatch) -> None:
+    tar_bytes = _make_multifile_tarball(
+        {"main.tex": b"\\documentclass{article}\n\\begin{document}\n\\section{Intro}\nHello.\n\\end{document}\n"}
+    )
+    calls: list[str] = []
+
+    def fake_downloader(url: str) -> bytes:
+        calls.append(url)
+        if "export.arxiv.org" in url:
+            if "2502.12345" in url:
+                return SAMPLE_ATOM_XML
+            if "2404.00228" in url:
+                return SAMPLE_ATOM_XML.replace(b"2025-02-14T00:00:00Z", b"2024-04-01T00:00:00Z").replace(
+                    b"Interference-Free Orthogonal Continual Learning", b"InfLoRA Baseline"
+                )
+            if "2611.99999" in url:
+                return SAMPLE_ATOM_XML.replace(b"2025-02-14T00:00:00Z", b"2026-11-20T00:00:00Z")
+        if "arxiv.org/e-print/" in url:
+            return tar_bytes
+        raise AssertionError(f"Unexpected URL: {url}")
+
+    specs = [
+        {"arxiv": "2404.00228", "slug": "2024_inflora", "role": "Direct Baseline"},
+        {"arxiv": "2502.12345", "slug": "2025_ortho", "role": "Recent Frontier"},
+        {"arxiv": "2611.99999", "slug": "2026_post_cutoff", "role": "Recent Frontier"},
+    ]
+    res = fetch_papers_batch(
+        tmp_path,
+        specs,
+        max_workers=3,
+        before_date="2026-01-01",
+        skip_existing=True,
+        downloader=fake_downloader,
+    )
+    assert res["status"] == "partial_failure"
+    assert res["succeeded"] == 2
+    assert res["failed"] == 1
+    assert "Temporal cutoff violation" in res["errors"][0]["error"]
+    assert (tmp_path / "papers" / "2024_inflora" / "index.md").is_file()
+    assert (tmp_path / "papers" / "2025_ortho" / "index.md").is_file()
+
+    # Re-running with skip_existing=True (including bare arxiv ID matching existing custom slug) makes zero network calls
+    calls.clear()
+    res2 = fetch_papers_batch(
+        tmp_path,
+        [{"arxiv": "2404.00228"}, {"arxiv": "2502.12345", "slug": "2025_ortho"}],
+        max_workers=2,
+        skip_existing=True,
+        downloader=fake_downloader,
+    )
+    assert res2["status"] == "ok"
+    assert res2["succeeded"] == 2
+    assert res2["skipped_existing"] == 2
+    assert calls == []
+
+    # CLI --batch test
+    monkeypatch.setattr("scripts.fetch_paper.default_download", fake_downloader)
+    batch_json = tmp_path / "batch.json"
+    batch_json.write_text(json.dumps([{"arxiv": "2404.00228", "slug": "2024_inflora"}]), encoding="utf-8")
+    rc = main(["--workspace", str(tmp_path), "--batch", str(batch_json), "--skip-existing", "--workers", "2"])
+    assert rc == 0
+    assert calls == []

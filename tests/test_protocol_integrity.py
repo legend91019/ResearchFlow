@@ -149,7 +149,7 @@ def test_v05_experiment_hardening_invariants() -> None:
     s7a = (REPO_ROOT / "skills/exp-stage7a-coding/SKILL.md").read_text(encoding="utf-8")
     s7b = (REPO_ROOT / "skills/exp-stage7b-execution/SKILL.md").read_text(encoding="utf-8")
 
-    assert 'version = "0.5.1"' in pyproject
+    assert 'version = "0.6.0"' in pyproject
     assert "remote_gpu.py wait" in agents and "四大标准阶段切点" in agents and "cite_keys.md" in agents
     assert (
         "exp_dashboard.py" in s5
@@ -170,4 +170,22 @@ def test_v05_experiment_hardening_invariants() -> None:
     s10 = (REPO_ROOT / "skills/paper-stage10-polish/SKILL.md").read_text(encoding="utf-8")
     assert "cite_keys.md" in s8 and "cite_keys.md" in s9 and "JIT On-Demand" in s9
     assert "Visual Layout Inspector Subagent" in s10 and "stage10_layout_audit.md" in s10
+
+
+def test_v06_idea_speedup_invariants() -> None:
+    agents = (REPO_ROOT / "AGENTS.md").read_text(encoding="utf-8")
+    s2 = (REPO_ROOT / "skills/idea-stage2-literature-map/SKILL.md").read_text(encoding="utf-8")
+    s4 = (REPO_ROOT / "skills/idea-stage4-review-handoff/SKILL.md").read_text(encoding="utf-8")
+    s5 = (REPO_ROOT / "skills/exp-stage5-pilot/SKILL.md").read_text(encoding="utf-8")
+
+    assert ".compute_policy.json" in agents and "--batch" in agents
+    assert "stage2_fetch_batch.json" in s2 and "--workers 4" in s2 and "--skip-existing" in s2
+    assert (
+        ".compute_policy.json" in s4
+        and "skip_heavy_sim" in s4
+        and "Delta Summary" in s4
+        and "2-Round Convergence Cap" in s4
+        and "critical_review_r2.md" in s4
+    )
+    assert ".compute_policy.json" in s5
 
