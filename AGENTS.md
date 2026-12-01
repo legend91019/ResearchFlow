@@ -74,9 +74,11 @@
    - 主 Agent 需要查看某篇论文的公式、实验细节或代码实现时，**先读 `papers/<slug>/index.md`（仅数十行）定位文件路径与行号区间**，再用文件读取工具指定起止行号精确加载 **40–120 行**核心片段，禁止无差别整文件读取。
    - 若需要同时深度横向比对 3 个以上代码仓库的实现细节，派生临时阅读子智能体输出带行号引用的专项对比文件供主窗口读取。
 
-3. **阶段交接清窗与防压缩失忆（Anti-Compaction Hygiene）**
+3. **阶段交接清窗与防压缩失忆（Anti-Compaction Hygiene — 四大标准换窗切点）**
    - 每个课题独立存放在 `workspaces/<project_slug>/` 下，通过状态文档接力：`01_scope.md` → `02_paper_map.md` → `03_idea_discussion.md` → `04_handoff.md` → `05_pilot_report.md` → `06_exp_plan.md` → `07_exp_results.md` → `08_paper_outline.md` → `09_paper_audit.md`（及 `paper/main.pdf`）。
-   - **严防单窗口跨全流程触发多次上下文压缩（Compaction）导致失忆瞎猜**：禁止在同一会话窗口硬跑上千步贯通全部阶段，也禁止用高频短间隔定时器（`schedule`）反复轮询实验进度（实验监控统一交由零 Token 消耗的确定性看板 `scripts/exp_dashboard.py`）。每完成一个关键阶段（尤其是 Stage 4 定稿后、Stage 6 锁定实验计划后、Stage 8 锁定论文大纲后），先同步落盘全部状态，主动建议用户执行 `/compact` 或开启新会话窗口继续下一阶段。
+   - **严防单窗口跨全流程触发被动上下文压缩（Compaction）导致失忆瞎猜，100% 禁止自挂 `schedule` 盯梢后台训练**：
+     - 短耗时远程任务（`<= 15–20 分钟` 冒烟/微基准）统一用 `remote_gpu.py wait` 在本地 Python 零 Token 阻塞等待；后台长耗时训练/实验（含 Stage 5 `Gate 0` 与 Stage 7B 正式队列）点火确认存活后**统一交由独占端口实时看板 `scripts/exp_dashboard.py` 监控，未经用户明确开口要求绝对禁止自设任何 `schedule` 定时器轮询**！
+     - 在以下 **四大标准阶段切点** 完成全部状态落盘后，必须醒目提示用户执行 `/compact` 或开启新会话窗口继续下一阶段：① **Stage 4 导出 `04_handoff.md` 后**（Idea → 实验）；② **Stage 6 锁定 `exp_manifest.json` 后**（设计 → 编码）；③ **Stage 7A 签发完 `audit_lock.json` 进入 Stage 7B 前**（清掉编码排障期十余万 Token 终端日志）；④ **Stage 7B 交付 `07_exp_results.md` 进入 Stage 8 前**（实验 → 论文撰写）。
 
 ---
 
@@ -97,14 +99,14 @@
    - 读取：`skills/idea-stage4-review-handoff/SKILL.md`
 
 ### 第二板块：先导验证、实验设计与保真执行（Stage 5–7B）
-5. **阶段 5 — `Gate 0` 先导实证与方法定型**（已有 `04_handoff.md`，先停顿确认先导算力，再在真机上做 1–3 小时最小生死验证时）
+5. **阶段 5 — `Gate 0` 先导实证与方法定型**（已有 `04_handoff.md`，先停顿确认先导算力，在代表性验证分布上执行单因子可归因先导验证、拉起实时看板零轮询监控，并执行“最多 2 轮修正熔断 → 超限上报 Stage 4 复审 Idea”时）
    - 读取：`skills/exp-stage5-pilot/SKILL.md`
-   - 配套确定性工具：`python scripts/remote_gpu.py`（免转义 SSH 初始化、`probe` 四维探针、`exec` 同步短脚本、`push`/`pull` 与守护 `launch`）
-6. **阶段 6 — 文献实证审计驱动的实验与数据图表设计**（`05_pilot_report.md` 已锁定方法，派生子智能体核查前人实验设置、设计 `06_exp_plan.md` 与 `figures/figure_plan.md` 并协商算力时）
+   - 配套确定性工具：`python scripts/remote_gpu.py`（`init`/`probe`/`exec`/`wait`/`push`/`pull`/`launch`）、`python scripts/exp_dashboard.py`
+6. **阶段 6 — 顶会实证审计驱动的实验与数据图表设计**（`05_pilot_report.md` 已锁定方法，派生子智能体以顶会/顶刊最高权重普查实验维度与基线代码、设计细粒度 `<=120m` 原子清单与首种子金丝雀波次 `Canary Wave` 并协商算力时）
    - 读取：`skills/exp-stage6-design/SKILL.md`
-7. **阶段 7A — 模块化实验编码、四维资源护栏与终锁盲审**（`exp_manifest.json` 已锁定，模块化编写代码、执行远端真数据全分支冒烟并在定型后执行最终代码盲审时）
+7. **阶段 7A — 纵向切片编码、四维资源护栏、确定性估时对账与终锁盲审**（`exp_manifest.json` 已锁定，模块化编写带 `live_progress.json` 心跳的代码、通过 Gate 2 `run_matrix.py estimate` 核准真实总卡时并签发 `audit_lock.json` 时）
    - 读取：`skills/exp-stage7a-coding/SKILL.md`
-8. **阶段 7B — 多卡断点执行、零 Token 实时看板与实验保真审计**（代码通过终锁盲审，挂起队列、启动本地实时看板 `exp_dashboard.py`、严守只读诊断红线、生成确定性图表并运行 `audit_exp.py` 产出 `07_exp_results.md` 时）
+8. **阶段 7B — 金丝雀早筛、多卡队列执行、零 Token 实时看板与防编造保真交付**（代码通过终锁盲审，先跑 `--canary` 首种子早筛再挂起全量队列、拉起独占端口实时看板、严守只读诊断红线，并通过 `audit_exp.py --replot --strict-provenance --require-table-evidence` 四重防造假审计交付 `07_exp_results.md` 时）
    - 读取：`skills/exp-stage7b-execution/SKILL.md`
    - 配套确定性工具：`python scripts/remote_gpu.py`、`python scripts/run_matrix.py`、`python scripts/exp_dashboard.py`、`python scripts/audit_exp.py`
 

@@ -7,7 +7,7 @@
 </h3>
 
 <p align="center">
-  <a href="../pyproject.toml"><img src="https://img.shields.io/badge/Version-v0.4.0-0ea5e9?style=flat-square" alt="Version 0.4.0"></a>
+  <a href="../pyproject.toml"><img src="https://img.shields.io/badge/Version-v0.5.0-0ea5e9?style=flat-square" alt="Version 0.5.0"></a>
   <a href="../LICENSE"><img src="https://img.shields.io/badge/License-MIT-f59e0b?style=flat-square" alt="MIT License"></a>
   <a href="https://www.python.org/"><img src="https://img.shields.io/badge/Python-3.10%2B-3776AB?style=flat-square&logo=python&logoColor=white" alt="Python 3.10+"></a>
   <a href="../pyproject.toml"><img src="https://img.shields.io/badge/Core_Deps-零第三方依赖_(纯标准库)-10b981?style=flat-square" alt="Zero Core Dependencies"></a>
@@ -40,15 +40,16 @@
 | **📖 一手源码零损挂载** | `fetch_paper.py` 原封不动解包 arXiv `.tex` 源码、`macros.tex` 并浅克隆官方代码仓，自动生成精确到行号的 `index.md`。 | 告别“800 字摘要→卡片→综述”的传话筒失真与公式脑补。 |
 | **🧭 零盲区文献召回** | `cite_graph.py` 融合 S2 + OpenAlex **三桶时间均衡**、本地 `.bib` 二跳共引雷达（`--scan-bib`）与零延迟 arXiv 流（`--arxiv-recent`）。 | 杜绝漏检 0 引用最新撞车预印本、OpenReview 论文与负面反证研究。 |
 | **🪒 奥卡姆反拼盘 + 独立盲审** | 严控核心机制在 **1–2 个紧耦合原语**，剥离 `Baseline-Clean` 修 Bug，由零历史包袱 `Critical Reviewer` 跑级联 Python 仿真反证。 | 终结“4 个缺陷焊 4 个补丁”的缝合怪与主窗口确认偏误护短。 |
-| **🧪 算力前置确认的 `Gate 0`** | 开跑前强制确认算力（绝不擅占宿主本机），用 1–3 小时受控先导实验（`05_pilot_report.md`）验证生死并做实战减法。 | 防止在未验证核心假设前盲目烧掉上百卡时跑全套大表。 |
-| **🛡️ 纵向切片 + 状态化审计锁** | 三步纵向切片开发（最小闭环先行）、四维护栏（`VRAM + CPU RAM + 磁盘 + /tmp 内存盘`）、最小复现排障熔断，以及绑定文件 SHA-256 的 `audit_lock.json` 执行锁。 | 杜绝一次性盲写千行代码、15 分钟慢速试错死循环、先审后改脱审上线及队列中途串版。 |
-| **📊 零 Token 实时看板与保真审计** | 本地 Web 看板 `exp_dashboard.py` 实时追踪远端进度与显卡状态（0 Token 消耗），配套 `remote_gpu.py push` 运行态防覆盖保护与 `audit_exp.py` 审计。 | 消除高频定时器刷爆上下文、未经授权擅杀/覆盖在线实验与画图硬编码假数字。 |
+| **🧪 算力确认与防过拟合 `Gate 0`** | 开跑前强制确认算力（绝不擅占宿主本机），在代表性验证分布上做单因子可归因验证，并设**最多 2 轮修正熔断（超限回退 Stage 4 复审 Idea）**。 | 防止盲烧上百卡时跑死路，也杜绝在单一小验证切片上拧阈值过拟合。 |
+| **🛡️ 确定性估时 + 金丝雀 + 审计锁** | 三步纵向切片开发、四维护栏、Gate 2 `run_matrix.py estimate` 确定性卡时乘算（拦截 `>25%` 超支与 `>120m` 巨石包）、`--canary` 首种子早筛与 `audit_lock.json` 代码锁。 | 根治漏算留出集导致估时失真 4 倍、12 小时黑盒大包无法断点和脱审串版。 |
+| **📊 独占心跳看板与四重防编造审计** | `exp_dashboard.py` 自动分配课题独占端口并展示 `live_progress.json` 内层步级心跳（配合 `remote_gpu.py wait` 彻底禁用 `schedule` 盯梢），`audit_exp.py` 强制重绘与全表溯源。 | 消除跨课题端口静默劫持、`0/20` 进度冻结、定时器空烧百万 Token 与 LLM 编造图表数据。 |
 | **📝 顶会 `.tex` 画像与零幻觉成文** | 子智能体解剖本方向锚点顶会 `.tex` 写法，`bib_tool.py` 100% API 真查 `.bib`（防缝合怪 + 引用原句配摘要盲审），`audit_paper.py` 锁定 `.sty` 哈希、`% @evidence` 核数、`pdftoppm` 逐页视觉巡检，并推荐联动 [Sivia](https://github.com/exsinger-hub/Sivia) 制作可编辑架构图。 | 根治手敲假引用/张冠李戴、Markdown 转 TeX 残废、违规 `\vspace{-...}` 缩版被 Desk-Reject、过度吹牛与超宽超页盲编。 |
 
 ---
 
 ## 🔥 版本动态
 
+- **`v0.5.0` — 首种子金丝雀早筛、确定性卡时对账、独占心跳看板与四重防编造审计（`Stage 5 → 7B` 深度进化）**：基于长周期多基准端到端实战复盘全面升级实验板块：① Stage 5 升级为代表性验证集弹性单因子可归因对照 + **“最多 2 轮修正硬熔断 → 超限上报 Stage 4 `Critical Reviewer` 复审 Idea”** 防小切片过拟合机制；② Stage 6 建立**已录用顶会/顶刊最高权重优先**的双层文献核查规范，根治“预印本偏食症”；③ [`run_matrix.py`](../scripts/run_matrix.py) 新增 `--canary` 首种子横向早筛波次、`estimate` 确定性步级/留出集乘算估时器（拦截 `>25%` 预算超支与 `>120m` 粗粒度巨石包）及 `artifact_hashes` 产出文件 SHA-256 血统登记；④ [`remote_gpu.py wait`](../scripts/remote_gpu.py) 支持短任务本地 Python 零 Token 阻塞等待，并在 Stage 5 & 7B 全面禁止自挂 `schedule` 定时器盯梢；⑤ [`exp_dashboard.py`](../scripts/exp_dashboard.py) 实现 `SO_EXCLUSIVEADDRUSE` 课题独占端口自动分配、页面课题名高亮标识与 `live_progress.json` 子步骤实时心跳条；⑥ [`audit_exp.py`](../scripts/audit_exp.py) 升级四重防造假铁桶（无短路 AST 序列/字典硬编码拦截、账本数据血统校验、`--replot` 干净重绘核验与 `--require-table-evidence` 定量表格强制溯源）。
 - **`v0.4.0` — 同方向顶会写法画像、防缝合怪 `.bib` 核验与样式锁定 LaTeX 论文闭环（`Stage 8 → 10`）**：新增零依赖工具 [`bib_tool.py`](../scripts/bib_tool.py)（联查 CrossRef/S2/OpenAlex/arXiv 拉取真实 BibTeX、自动将预印本升级为正式顶会版、不短路三维联合防“缝合怪”校验、抽取引用原句配对真实摘要供盲审）与 [`audit_paper.py`](../scripts/audit_paper.py)（官方 `.sty/.cls/.bst` SHA-256 防篡改锁、防 Desk-Reject 缩版宏拦截、`mean ± std` 三线表 `% @evidence` 溯源、兼容 MiKTeX/TeX Live 四步编译、`rf:body_end` 精确正文页数核定与 `pdftoppm` 页面光栅化），内置 6 套官方会议模板（`neurips`、`iclr`、`icml`、`cvpr`、`acl`、`arxiv` 及自定义模板接入协议），并无缝支持将初稿 PDF 导入 [Sivia](https://github.com/exsinger-hub/Sivia) 生成可编辑方法架构图回填。
 - **`v0.3.2` — 纵向切片编码、最小复现熔断与状态化代码哈希审计锁**：新增 Stage 7A 三步纵向切片（Tracer-Bullet）编码顺序、秒级最小复现优先排障与连续失败“三振柔性升级”熔断机制、`run_matrix.py lock` 状态化代码指纹锁（`audit_lock.json` + 爆炸半径分级增量复核 + 队列运行期防篡改校验），以及 `remote_gpu.py push` 在线任务运行态防误覆盖保护。
 - **`v0.3.1` — 实战加固与零 Token 实时看板版**：基于真实大模型实验全流程复盘，新增 Stage 6 独立《前人实验设置核查报告》子智能体（`stage6_exp_conventions.md`）、`remote_gpu.py exec` 免引号转义同步执行与 `/tmp` `tmpfs` 自动隔离、模块化代码解耦规范、调整至性能优化定型后的**终锁代码盲审**、在线实验**只读诊断红线**、按需可选时间估算指南，以及零 Token 本地实时看板 [`exp_dashboard.py`](../scripts/exp_dashboard.py)。
@@ -145,10 +146,10 @@ flowchart TB
 
 | 阶段 | 技能入口 | 核心工程护栏与人类拍板节点（`⏸️`） | 核心落盘产物 |
 | :--- | :--- | :--- | :--- |
-| **阶段 5**<br/>`Gate 0` 先导定型 | [`exp-stage5-pilot`](../skills/exp-stage5-pilot/SKILL.md) | `⏸️` **前置确认先导算力**（绝不擅跑宿主本机）。经 `remote_gpu.py` 执行单测、15 秒吞吐标定与 1–3h 受控先导验证。`⏸️` **拍板 `GO / SIMPLIFY / PIVOT`**。 | `05_pilot_report.md` |
-| **阶段 6**<br/>审计驱动实验设计 | [`exp-stage6-design`](../skills/exp-stage6-design/SKILL.md) | 派子智能体深挖锚点论文 `.tex + repo` 产出《前人实验设置核查报告》（样本规模/同行卡数/主副模型分工）；白话导读 + 拆分**跑卡批次**与**零算力切片**；双轨图表说明书 `figure_plan.md`；按需可选估时。`⏸️` **协商算力与范围**。 | `06_exp_plan.md`<br/>`figures/figure_plan.md`<br/>`exp_manifest.json` |
-| **阶段 7A**<br/>纵向切片与状态盲审锁 | [`exp-stage7a-coding`](../skills/exp-stage7a-coding/SKILL.md) | 三步纵向切片编码（`methods/*.py`）+ 最小复现排障熔断；四维护栏（`VRAM + CPU RAM + 磁盘 + /tmp tmpfs`）；门禁 1（`test_claims.py`）→ 门禁 2（同进程复用底座全分支 2 步冒烟）→ **门禁 3（独立盲审 + `run_matrix.py lock` 签发 `audit_lock.json`）**。 | `experiments/*`<br/>`audit_lock.json`<br/>`stage7a_code_audit.md` |
-| **阶段 7B**<br/>看板执行与保真审计 | [`exp-stage7b-execution`](../skills/exp-stage7b-execution/SKILL.md) | 校验哈希锁的多卡队列 `run_matrix.py --require-audit-lock` + 按爆炸半径增量复核重签锁；`push` 运行态防覆盖保护；**本地零 Token 实时看板 `exp_dashboard.py`**；严守**在线实验只读红线**；生成 `.pdf/.png` 矢量图并通过 `audit_exp.py` 审计。 | `07_exp_results.md`<br/>`figures/*.pdf` |
+| **阶段 5**<br/>`Gate 0` 先导定型 | [`exp-stage5-pilot`](../skills/exp-stage5-pilot/SKILL.md) | `⏸️` **前置确认先导算力**（绝不擅跑宿主本机）。在代表性验证分布上执行弹性单因子可归因验证，接入实时看板（禁挂定时器），执行**最多 2 轮修正熔断（满 3 轮未过上报 Stage 4 复审 Idea）**。`⏸️` **拍板 `GO / SIMPLIFY / PIVOT`**。 | `05_pilot_report.md` |
+| **阶段 6**<br/>顶会审计实验设计 | [`exp-stage6-design`](../skills/exp-stage6-design/SKILL.md) | 派子智能体以**已录用顶会/顶刊最高权重**双层核查实验维度与基线代码；白话导读 + 拆分**跑卡批次**与**零算力切片**；强制单条件 `<=120m` 原子粒度与首种子 `Canary Wave`；输出 `figure_plan.md`。`⏸️` **协商算力与范围**。 | `06_exp_plan.md`<br/>`figures/figure_plan.md`<br/>`exp_manifest.json` |
+| **阶段 7A**<br/>纵向切片与估时锁 | [`exp-stage7a-coding`](../skills/exp-stage7a-coding/SKILL.md) | 三步纵向切片编码 + `live_progress.json` 步级心跳 + `remote_gpu.py exec/wait`；四维护栏；门禁 1（`test_claims.py`）→ 门禁 2（全分支真数据冒烟 + **`run_matrix.py estimate` 拦截 `>25%` 预算超支**）→ **门禁 3（独立盲审 + `audit_lock.json`）** + `/compact` 交接。 | `experiments/*`<br/>`audit_lock.json`<br/>`stage7a_code_audit.md` |
+| **阶段 7B**<br/>金丝雀看板与强审计 | [`exp-stage7b-execution`](../skills/exp-stage7b-execution/SKILL.md) | 先跑 `--canary` 首种子早筛再跑多卡队列（`run_matrix.py --require-audit-lock`）；**独占端口步级心跳看板 `exp_dashboard.py`**；严守**在线实验只读红线**；执行 **`audit_exp.py --replot --strict-provenance --require-table-evidence` 四重防编造审计**。 | `07_exp_results.md`<br/>`figures/*.pdf` |
 
 ### 第三板块：同方向写法画像、样式锁定 LaTeX 与视觉精排交付（`Stage 8 → 10`）
 
@@ -227,17 +228,19 @@ python scripts/cite_graph.py --arxiv-recent "continual learning lora" --days 30
 python scripts/fetch_paper.py --arxiv 2404.00228 --workspace workspaces/demo --slug 2024_inflora \
   --repo https://github.com/liangyanshuo/InfLoRA --role "Direct Baseline"
 
-# 3. 远程 GPU 运维与状态锁多卡执行队列
+# 3. 远程 GPU 运维、确定性卡时对账与首种子金丝雀多卡队列
 python scripts/remote_gpu.py init --workspace workspaces/demo --ssh "ssh -p 51263 root@gpu.host" --password-env RF_PW
 python scripts/remote_gpu.py probe --workspace workspaces/demo
+python scripts/run_matrix.py estimate --manifest workspaces/demo/experiments/exp_manifest.json --budget-hours 35
 python scripts/run_matrix.py lock --manifest workspaces/demo/experiments/exp_manifest.json --audit-report search_logs/stage7a_code_audit.md
 python scripts/remote_gpu.py launch --workspace workspaces/demo --job-id main_exp --workdir experiments \
-  --cmd "python run_matrix.py run --manifest exp_manifest.json --ledger results/ledger.jsonl --require-audit-lock --gpus 0,1"
+  --cmd "python run_matrix.py run --manifest exp_manifest.json --ledger results/ledger.jsonl --require-audit-lock --canary --gpus 0,1"
 
-# 4. 零 Token 本地实时 Web 看板 (http://127.0.0.1:8765) 与实验结果保真审计
-python scripts/exp_dashboard.py --workspace workspaces/demo --job-id main_exp --port 8765
+# 4. 课题独占端口实时心跳看板与四重防造假保真审计
+python scripts/exp_dashboard.py --workspace workspaces/demo --job-id main_exp
 python scripts/audit_exp.py --manifest workspaces/demo/experiments/exp_manifest.json \
-  --ledger workspaces/demo/experiments/results/ledger.jsonl --results-md workspaces/demo/07_exp_results.md
+  --ledger workspaces/demo/experiments/results/ledger.jsonl --results-md workspaces/demo/07_exp_results.md \
+  --replot --strict-provenance --require-table-evidence
 
 # 5. 真实文献库构建（自动预印本转正式会议版）与防“缝合怪”引用核验
 python scripts/bib_tool.py import-workspace --workspace workspaces/demo

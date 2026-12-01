@@ -21,7 +21,9 @@ Core capabilities:
               `nvidia-smi` telemetry, low-GPU-utilization stall warning, OOM/NaN/Traceback scan, and
               structured `progress.json` / `RUN_STATUS.json` snapshot).
 7. `profile`: Live call-stack inspection (`py-spy dump` / `/proc/<pid>/wchan`) for stalled or CPU-bound jobs.
-8. `kill`   : Clean process-group termination (`-TERM` then `-KILL`) so child CUDA processes never leak VRAM.
+8. `wait`   : Zero-LLM-token local blocking wait for short/medium remote jobs (`<= 20-30m` smoke tests, Gate 2
+              micro-benchmarks, cache prep), polling lightweight status in Python and waking the agent once on exit.
+9. `kill`   : Clean process-group termination (`-TERM` then `-KILL`) so child CUDA processes never leak VRAM.
 
 Zero third-party dependencies required (Python 3.10+ standard library + system OpenSSH `ssh`/`ssh-keygen`).
 """
@@ -44,6 +46,7 @@ import subprocess
 import sys
 import tarfile
 import tempfile
+import time
 from typing import Any, Callable
 
 PROFILE_FILENAME = ".remote_host.json"
@@ -917,6 +920,105 @@ def cmd_status(args: argparse.Namespace, runner: SshRunner = default_ssh_runner)
     return enrich_status_payload(payload)
 
 
+FATAL_LOG_ANOMALIES = {"CUDA_OOM", "TRACEBACK", "NAN_OR_INF_DETECTED"}
+
+
+def cmd_wait(
+    args: argparse.Namespace,
+    runner: SshRunner = default_ssh_runner,
+    sleep_fn: Callable[[float], None] = time.sleep,
+    clock_fn: Callable[[], float] = time.monotonic,
+) -> dict[str, Any]:
+    """Block locally in Python until a short/medium remote job finishes (zero LLM schedule tokens)."""
+    profile = load_profile(Path(args.workspace).resolve())
+    poll_sec = max(1.0, float(getattr(args, "poll_sec", 15.0) or 15.0))
+    timeout_sec = int(getattr(args, "timeout", 1800) or 0)
+    tail_lines = int(getattr(args, "tail", 40) or 40)
+    progress_rel = str(getattr(args, "progress_file", "") or "")
+    abort_on_anomaly = bool(getattr(args, "abort_on_anomaly", False))
+
+    script = build_status_script(
+        remote_dir=profile.remote_dir,
+        job_id=args.job_id,
+        progress_rel=progress_rel,
+        tail_lines=tail_lines,
+    )
+
+    t0 = clock_fn()
+    polls = 0
+    consecutive_ssh_errors = 0
+    last_payload: dict[str, Any] = {}
+
+    while True:
+        polls += 1
+        try:
+            raw = run_checked(profile, script, runner=runner, timeout=30)
+            last_payload = enrich_status_payload(json.loads(raw.strip().splitlines()[-1]))
+            consecutive_ssh_errors = 0
+        except Exception as exc:
+            consecutive_ssh_errors += 1
+            if consecutive_ssh_errors >= 3:
+                raise RuntimeError(
+                    f"remote_gpu wait aborted after {consecutive_ssh_errors} consecutive SSH errors: {exc}"
+                ) from exc
+            sleep_fn(min(poll_sec, 5.0))
+            continue
+
+        waited = round(max(0.0, clock_fn() - t0), 2)
+        state = str(last_payload.get("state", "UNKNOWN"))
+        if not last_payload.get("exists", True):
+            return {
+                "status": "failed",
+                "exit_code": 2,
+                "waited_sec": waited,
+                "polls": polls,
+                "reason": f"Remote job `{args.job_id}` does not exist under `.rf_jobs`.",
+                "job": last_payload,
+            }
+
+        if state == "COMPLETED":
+            return {
+                "status": "ok",
+                "exit_code": 0,
+                "waited_sec": waited,
+                "polls": polls,
+                "job": last_payload,
+            }
+
+        if state in ("FAILED", "TERMINATED_WITHOUT_EXIT_CODE"):
+            ec = last_payload.get("exit_code")
+            return {
+                "status": "failed",
+                "exit_code": int(ec) if isinstance(ec, int) and ec != 0 else 1,
+                "waited_sec": waited,
+                "polls": polls,
+                "job": last_payload,
+            }
+
+        anomalies = set(last_payload.get("anomalies") or ())
+        fatal_hit = sorted(anomalies & FATAL_LOG_ANOMALIES)
+        if abort_on_anomaly and fatal_hit:
+            return {
+                "status": "failed",
+                "exit_code": 3,
+                "waited_sec": waited,
+                "polls": polls,
+                "reason": f"Aborted early on fatal log anomaly: {fatal_hit}",
+                "job": last_payload,
+            }
+
+        if timeout_sec > 0 and waited >= timeout_sec:
+            return {
+                "status": "timeout",
+                "exit_code": 124,
+                "waited_sec": waited,
+                "polls": polls,
+                "job": last_payload,
+            }
+
+        sleep_fn(poll_sec)
+
+
 def cmd_profile(args: argparse.Namespace, runner: SshRunner = default_ssh_runner) -> dict[str, Any]:
     profile = load_profile(Path(args.workspace).resolve())
     job_id = validate_job_id(args.job_id)
@@ -1056,6 +1158,27 @@ def build_parser() -> argparse.ArgumentParser:
     p_status.add_argument("--progress-file", default="", help="Optional relative JSON status file to read.")
     p_status.add_argument("--tail", type=int, default=40, help="Number of tail log lines to return.")
 
+    p_wait = sub.add_parser(
+        "wait",
+        help="Block locally until a short/medium remote job finishes (zero LLM schedule tokens).",
+    )
+    p_wait.add_argument("--workspace", required=True)
+    p_wait.add_argument("--job-id", required=True)
+    p_wait.add_argument("--progress-file", default="", help="Optional relative JSON status file to read.")
+    p_wait.add_argument("--poll-sec", type=float, default=15.0, help="Seconds between SSH status checks (default: 15).")
+    p_wait.add_argument(
+        "--timeout",
+        type=int,
+        default=1800,
+        help="Max seconds to wait before returning `status=timeout` (default: 1800; 0 disables timeout).",
+    )
+    p_wait.add_argument("--tail", type=int, default=40, help="Number of tail log lines to return.")
+    p_wait.add_argument(
+        "--abort-on-anomaly",
+        action="store_true",
+        help="Return immediately if CUDA_OOM, TRACEBACK, or NaN/Inf is detected in the active log.",
+    )
+
     p_prof = sub.add_parser("profile", help="Dump live Python stack or process state of a running job.")
     p_prof.add_argument("--workspace", required=True)
     p_prof.add_argument("--job-id", required=True)
@@ -1087,6 +1210,7 @@ def main(argv: list[str] | None = None) -> int:
         "pull": cmd_pull,
         "launch": cmd_launch,
         "status": cmd_status,
+        "wait": cmd_wait,
         "profile": cmd_profile,
         "exec": cmd_exec,
         "kill": cmd_kill,
@@ -1094,7 +1218,7 @@ def main(argv: list[str] | None = None) -> int:
     try:
         out = dispatch[args.subcommand](args)
         print(json.dumps(out, indent=2, ensure_ascii=False))
-        return 0 if out.get("status") != "failed" else int(out.get("exit_code") or 1)
+        return 0 if out.get("status") not in ("failed", "timeout") else int(out.get("exit_code") or 1)
     except Exception as exc:
         print(json.dumps({"status": "error", "error": str(exc)}, indent=2, ensure_ascii=False), file=sys.stderr)
         return 1

@@ -5,9 +5,10 @@
 - **锁定的核心方法规格**：<一句话明确 `05_pilot_report.md` 定型的最终方法形态>
 - **计划状态**：`待与研究者协商算力与范围` / `已确认锁定（已生成 experiments/exp_manifest.json）`
 
-## 1. 子领域顶会实验惯例参照（依据 `stage6_exp_conventions.md` 核定）
-- **核查的近期锚点论文（3–5 篇）**：`<slug_1>`, `<slug_2>`, `<slug_3>`
-- **同行主表与算力规模真相**：
+## 1. 子领域顶会/顶刊实验惯例参照（依据 `stage6_exp_conventions.md` 双层核定，顶会/顶刊最高权重）
+- **广度层普查的已正式发表顶会/顶刊论文（全量本地顶会，建议 `>= 8` 篇）**：`<venue_slug_1>`, `<venue_slug_2>`, ...
+- **深度层代码核实的直接竞争 Baseline（3–6 篇）**：`<base_slug_1>`, `<base_slug_2>`, `<base_slug_3>`
+- **同行主表、对偶指标与算力规模真相**：
   - 通用 Benchmarks、样本规模（全量 vs. 官方标准轻量赛道）与已验证本地/官方数据路径：...
   - 同行模型底座与分工方式（主力模型全套实验 vs. 副模型单表跨架构/规模验证）：...
   - 同行实际使用的硬件算力规模（如 `8× H100` vs. 单张 `24G/48G` 卡）：...
@@ -21,11 +22,12 @@
 
 ## 3. 围绕核心主张的实验矩阵设计
 
-### 3.1 表 A — 实际需跑卡的独立运行批次（`Execution Runs`）
+### 3.1 表 A — 实际需跑卡的独立运行批次（`Execution Runs`，单 `condition_id` 原子粒度 `<= 90–120m`，首种子 `Canary Wave` 先行）
 
-| 批次 ID | 优先级 | 实验目的（回答什么审稿质疑） | Benchmarks & 底座 | 对比方法 / 消融变体 | 种子/序列设置 | 顺手落盘的细粒度文件（供表 B 切片） |
+| 波次 / 批次 ID | 优先级 | 实验目的（回答什么审稿质疑） | Benchmarks & 底座 | 对比方法 / 消融变体 | 种子与原子拆分粒度 | 顺手落盘的细粒度文件（供表 B 切片） |
 | :--- | :---: | :--- | :--- | :--- | :--- | :--- |
-| `B1_main` | `P1` | 主表核心对比与权衡检验 | ... | `Baseline-Clean`, ..., `Ours` | ... | `metrics.json`, `task_matrix.json`, `telemetry.json` |
+| `W0_prep_canary` | `Canary` | 前置共享基座缓存 + 各主基准 `seed_0` 首种子横向早筛（耗预算 `<10%`） | ... | `Baseline-Clean`, ..., `Ours` | `seed_0`（单条件 `15–90m`） | `metrics.json`, `step_logs.jsonl`, `telemetry.json` |
+| `B1_main_rest` | `P1` | 主表剩余种子完整统计对比与权衡检验 | ... | `Baseline-Clean`, ..., `Ours` | `seed_1..K` 按基准×种子原子拆分 | `metrics.json`, `task_matrix.json`, `telemetry.json` |
 | `B2_ablation` | `P1` | 去混杂消融 / 等预算反事实变体 | ... | ... | ... | ... |
 | `B3_aux` | `P1/P2` | 机制诊断 / 超参敏感度 / 跨规模扩展 | ... | ... | ... | ... |
 

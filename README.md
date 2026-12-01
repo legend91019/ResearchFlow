@@ -7,7 +7,7 @@
 </h3>
 
 <p align="center">
-  <a href="pyproject.toml"><img src="https://img.shields.io/badge/Version-v0.4.0-0ea5e9?style=flat-square" alt="Version 0.4.0"></a>
+  <a href="pyproject.toml"><img src="https://img.shields.io/badge/Version-v0.5.0-0ea5e9?style=flat-square" alt="Version 0.5.0"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-f59e0b?style=flat-square" alt="MIT License"></a>
   <a href="https://www.python.org/"><img src="https://img.shields.io/badge/Python-3.10%2B-3776AB?style=flat-square&logo=python&logoColor=white" alt="Python 3.10+"></a>
   <a href="pyproject.toml"><img src="https://img.shields.io/badge/Core_Deps-Zero_(Stdlib_Only)-10b981?style=flat-square" alt="Zero Core Dependencies"></a>
@@ -40,15 +40,16 @@
 | **📖 Lossless Primary Sources** | `fetch_paper.py` unpacks original arXiv `.tex`, `macros.tex`, and shallow-clones official GitHub repos with exact `file:Lstart-Lend` indices (`index.md`). | Lossy `Abstract → Card → Summary` telephone-game distortion. |
 | **🧭 Zero-Blind-Spot Retrieval** | `cite_graph.py` merges S2 + OpenAlex across **3 temporal buckets** (`latest` / `mid-horizon` / `foundational`) + `--scan-bib` 2-hop `.bib` radar + `--arxiv-recent` zero-lag stream. | Missing 0-citation preprints, counter-evidence, or OpenReview competitors. |
 | **🪒 Anti-Accretion & Blind Critic** | Caps novelty at **1–2 tightly coupled primitives**, separates `Baseline-Clean` bugfixes, and runs a history-isolated `Critical Reviewer` with coupled Python simulations. | 4-module "patchwork monsters" and confirmation-bias self-approval. |
-| **🧪 Compute-Gated `Gate 0` Pilot** | Confirms compute upfront (never silently taxing the local host) and runs a 1–3h $2\times 2$ falsification pilot (`05_pilot_report.md`) *before* full benchmark design. | Burning 100 GPU-hours on an empirically dead or over-complicated idea. |
-| **🛡️ 4D Preflight & Stateful Audit Lock** | 3-slice vertical coding (tracer-bullet first), 4D hardware guards (`VRAM` + `CPU RAM` + `Disk` + `/tmp tmpfs`), fail-first minimal-repro debugging, and SHA-256 hash-bound `audit_lock.json` enforced by `run_matrix.py`. | Big-bang unverified codebases, 15-min debugging loops, post-audit silent code drift, and mid-run queue pollution. |
-| **📊 Zero-Token Live Kanban & Audit** | `exp_dashboard.py` serves a local real-time web Kanban over append-only `ledger.jsonl`, paired with **Inspect-Only** live run protection (`remote_gpu.py push` live-job lock) and `audit_exp.py` provenance checks. | Context-exploding `schedule` polling loops, unauthorized mid-run overwrites/kills, and hardcoded plot numbers. |
+| **🧪 Compute-Gated `Gate 0` Pilot** | Confirms compute upfront (never silently taxing the local host), tests flexible single-factor controls on representative validation splits (`05_pilot_report.md`), and enforces a **max-2-refinement circuit breaker** escalating back to Stage 4 Idea Review. | Burning 150 GPU-hours on an empirically dead idea or overfitting thresholds on tiny toy slices. |
+| **🛡️ 4D Preflight, Canary & Audit Lock** | 3-slice vertical coding, 4D hardware guards, Gate 2 deterministic wall-clock multiplication (`run_matrix.py estimate` blocking `>25%` budget overruns & `>120m` monoliths), breadth-first `--canary` first-seed waves, and SHA-256 `audit_lock.json`. | 4x runtime blowups from hidden holdout loops, 12-hour uninterruptible monolith jobs, and post-audit silent code drift. |
+| **📊 Zero-Token Live Kanban & 4-Lock Audit** | Exclusive workspace-port `exp_dashboard.py` with inner step heartbeats (`live_progress.json`) & `remote_gpu.py wait` (zero `schedule` polling), paired with 4-lock `audit_exp.py` (`--replot --strict-provenance --require-table-evidence`). | Port hijacking across workspaces, frozen `0/20` progress bars, context-exploding timer wakeups, and LLM-fabricated plots/tables. |
 | **📝 Style-Locked LaTeX & Bib Audit** | Subagent-profiled peer `.tex` writing conventions, 100% API-resolved `.bib` (`bib_tool.py` anti-chimeric & claim-entailment audit), SHA-256 style-locked conference templates (`audit_paper.py`), `% @evidence` tables, `pdftoppm` visual page audit, and seamless [Sivia](https://github.com/exsinger-hub/Sivia) overview diagram workflow. | Hallucinated/chimeric citations, lossy Markdown-to-LaTeX mangling, desk-reject `\vspace{-...}` hacks, overclaiming, and blind PDF overflows. |
 
 ---
 
 ## 🔥 Recent Releases
 
+- **`v0.5.0` — Canary Waves, Deterministic Budget Multiplication, Exclusive Heartbeat Kanban & 4-Lock Anti-Fabrication Audit (`Stages 5 → 7B`)**: Hardened the experimentation loop based on full end-to-end multi-day GPU runs: (1) Stage 5 flexible single-factor controls on representative validation splits + a **max-2-refinement circuit breaker** that escalates repeated failures back to Stage 4 `Critical Reviewer` instead of slice-overfitting; (2) Stage 6 dual-layer peer auditing with **strict top-venue/journal priority** over preprints; (3) [`run_matrix.py`](scripts/run_matrix.py) `--canary` breadth-first 1st-seed waves, `estimate` deterministic Gate 2 step/holdout runtime multiplication (`>25%` budget overrun & `>120m` monolith blockers), and `artifact_hashes` output SHA-256 provenance; (4) [`remote_gpu.py wait`](scripts/remote_gpu.py) zero-token blocking wait for short jobs + strict ban on self-scheduled polling timers; (5) [`exp_dashboard.py`](scripts/exp_dashboard.py) exclusive workspace-hashed ports (`SO_EXCLUSIVEADDRUSE`), project-slug banners, and `live_progress.json` inner step heartbeats across both Stage 5 & 7B; and (6) [`audit_exp.py`](scripts/audit_exp.py) 4-lock anti-fabrication enforcement (unconditional sequence/dict AST float check, ledger artifact provenance, `--replot` clean re-execution, and `--require-table-evidence`).
 - **`v0.4.0` — Peer-Profiled Paper Synthesis, Anti-Chimeric `.bib` Verification & Visual LaTeX Audit (`Stages 8 → 10`)**: Added [`bib_tool.py`](scripts/bib_tool.py) (zero-LLM-memorization BibTeX resolution across CrossRef/S2/OpenAlex/arXiv, automatic preprint-to-venue upgrades, non-short-circuiting 3D chimeric-citation detection, and citing-sentence ↔ verified-abstract extraction), [`audit_paper.py`](scripts/audit_paper.py) (SHA-256 `.sty/.cls/.bst` tamper locks, anti-desk-reject layout checks, `% @evidence` `mean ± std` table verification, 4-step MiKTeX/TeX Live compilation, exact `rf:body_end` page-budget enforcement, and `pdftoppm` page rasterization), 6 built-in official venue templates (`neurips`, `iclr`, `icml`, `cvpr`, `acl`, `arxiv` + custom template support), and recommended integration with [Sivia](https://github.com/exsinger-hub/Sivia) for editable method overview figures.
 - **`v0.3.2` — Vertical-Slice Coding, Fail-First Debugging & Stateful Audit Locks**: Enforced 3-slice tracer-bullet coding order, fail-first minimal-repro debugging with 3-strike soft escalation, hash-bound `audit_lock.json` (`run_matrix.py lock` + blast-radius classification + mid-queue mutation guard), and automatic live-job overwrite protection on `remote_gpu.py push`.
 - **`v0.3.1` — Battle-Hardened Experimentation & Live Kanban**: Added `Experiment Setup Auditor Subagent` (`stage6_exp_conventions.md`), `remote_gpu.py exec` quote-free runner & `/tmp` `tmpfs` isolation, modular plugin coding rules, reordered final-lock `Code-to-Claim` audit, **Inspect-Only** live run protection, optional on-demand runtime budgeting, and the zero-token live web dashboard [`exp_dashboard.py`](scripts/exp_dashboard.py).
@@ -145,10 +146,10 @@ Each stage loads **only one active `SKILL.md`** and persists clean state files t
 
 | Stage | Skill | Core Mechanism & Human Touchpoints (`⏸️`) | Output Artifact |
 | :--- | :--- | :--- | :--- |
-| **Stage 5**<br/>`Gate 0` Pilot Lock | [`exp-stage5-pilot`](skills/exp-stage5-pilot/SKILL.md) | `⏸️` **Confirm pilot GPU upfront** (never silently runs on host). Runs unit tests, 15s throughput/VRAM probe, and 1–3h $2\times 2$ pilot via `remote_gpu.py`. `⏸️` **Locks `GO / SIMPLIFY / PIVOT`**. | `05_pilot_report.md` |
-| **Stage 6**<br/>Audited Exp Plan | [`exp-stage6-design`](skills/exp-stage6-design/SKILL.md) | Spawns `Experiment Setup Auditor` to verify peer dataset splits, GPU scale, and multi-model norms (`stage6_exp_conventions.md`); separates **GPU Runs** vs. **Zero-GPU Derived Views**; writes dual-track `figure_plan.md`; optional time budgeting. `⏸️` **Negotiates compute & scope**. | `06_exp_plan.md`<br/>`figures/figure_plan.md`<br/>`exp_manifest.json` |
-| **Stage 7A**<br/>Vertical Slice & Lock | [`exp-stage7a-coding`](skills/exp-stage7a-coding/SKILL.md) | 3-slice tracer-bullet coding (`methods/*.py`) + fail-first debugging protocol; 4D guards (`VRAM` / `CPU RAM` / `Disk` / `/tmp tmpfs` / baseline latency); Gate 1 (`test_claims.py`) → Gate 2 (single-load all-branch smoke via `remote_gpu.py exec`) → **Gate 3 (blind audit + `run_matrix.py lock` → `audit_lock.json`)**. | `experiments/*`<br/>`audit_lock.json`<br/>`stage7a_code_audit.md` |
-| **Stage 7B**<br/>Execution & Audit | [`exp-stage7b-execution`](skills/exp-stage7b-execution/SKILL.md) | Hash-verified multi-GPU queue (`run_matrix.py --require-audit-lock`) + blast-radius incremental re-locking; live-push overwrite guard; **zero-token live Kanban (`exp_dashboard.py`)**; **Inspect-Only** live rule; vector `.pdf/.png` plotting + `audit_exp.py` gate. | `07_exp_results.md`<br/>`figures/*.pdf` |
+| **Stage 5**<br/>`Gate 0` Pilot Lock | [`exp-stage5-pilot`](skills/exp-stage5-pilot/SKILL.md) | `⏸️` **Confirm pilot GPU upfront** (never silently runs on host). Runs flexible single-factor controls on representative val splits, live Kanban monitoring (zero `schedule` timers), and a **max-2-refinement circuit breaker** (escalating to Stage 4 review on 3rd failure). `⏸️` **Locks `GO / SIMPLIFY / PIVOT`**. | `05_pilot_report.md` |
+| **Stage 6**<br/>Audited Exp Plan | [`exp-stage6-design`](skills/exp-stage6-design/SKILL.md) | Spawns `Experiment Setup Auditor` with **top-venue/journal priority** (`stage6_exp_conventions.md`); separates **GPU Runs** vs. **Zero-GPU Derived Views**; enforces `<=120m` atomic conditions + breadth-first `Canary Wave`; writes `figure_plan.md`. `⏸️` **Negotiates compute & scope**. | `06_exp_plan.md`<br/>`figures/figure_plan.md`<br/>`exp_manifest.json` |
+| **Stage 7A**<br/>Vertical Slice & Lock | [`exp-stage7a-coding`](skills/exp-stage7a-coding/SKILL.md) | 3-slice tracer-bullet coding (`methods/*.py`) + `live_progress.json` heartbeats + `remote_gpu.py exec/wait`; 4D guards; Gate 1 (`test_claims.py`) → Gate 2 (real-data smoke + **`run_matrix.py estimate` blocking `>25%` budget overruns**) → **Gate 3 (blind audit + `audit_lock.json`)** + `/compact` handoff. | `experiments/*`<br/>`audit_lock.json`<br/>`stage7a_code_audit.md` |
+| **Stage 7B**<br/>Canary, Kanban & Audit | [`exp-stage7b-execution`](skills/exp-stage7b-execution/SKILL.md) | Runs `--canary` 1st-seed wave before full multi-GPU queue (`run_matrix.py --require-audit-lock`); **exclusive-port live Kanban (`exp_dashboard.py`)**; **Inspect-Only** live rule; **4-lock `audit_exp.py` (`--replot --strict-provenance --require-table-evidence`)**. | `07_exp_results.md`<br/>`figures/*.pdf` |
 
 ### Phase III — Peer-Profiled Outline, Style-Locked LaTeX & Visual Paper Audit (`Stages 8 → 10`)
 
@@ -235,17 +236,19 @@ python scripts/cite_graph.py --arxiv-recent "continual learning lora" --days 30
 python scripts/fetch_paper.py --arxiv 2404.00228 --workspace workspaces/demo --slug 2024_inflora \
   --repo https://github.com/liangyanshuo/InfLoRA --role "Direct Baseline"
 
-# 3. Remote GPU Management & Audited Multi-GPU Execution
+# 3. Remote GPU Management, Budget Multiplication & Canary-First Audited Execution
 python scripts/remote_gpu.py init --workspace workspaces/demo --ssh "ssh -p 51263 root@gpu.host" --password-env RF_PW
 python scripts/remote_gpu.py probe --workspace workspaces/demo
+python scripts/run_matrix.py estimate --manifest workspaces/demo/experiments/exp_manifest.json --budget-hours 35
 python scripts/run_matrix.py lock --manifest workspaces/demo/experiments/exp_manifest.json --audit-report search_logs/stage7a_code_audit.md
 python scripts/remote_gpu.py launch --workspace workspaces/demo --job-id main_exp --workdir experiments \
-  --cmd "python run_matrix.py run --manifest exp_manifest.json --ledger results/ledger.jsonl --require-audit-lock --gpus 0,1"
+  --cmd "python run_matrix.py run --manifest exp_manifest.json --ledger results/ledger.jsonl --require-audit-lock --canary --gpus 0,1"
 
-# 4. Zero-Token Live Web Kanban (http://127.0.0.1:8765) & Experiment Provenance Auditor
-python scripts/exp_dashboard.py --workspace workspaces/demo --job-id main_exp --port 8765
+# 4. Exclusive-Port Zero-Token Live Web Kanban & 4-Lock Anti-Fabrication Experiment Auditor
+python scripts/exp_dashboard.py --workspace workspaces/demo --job-id main_exp
 python scripts/audit_exp.py --manifest workspaces/demo/experiments/exp_manifest.json \
-  --ledger workspaces/demo/experiments/results/ledger.jsonl --results-md workspaces/demo/07_exp_results.md
+  --ledger workspaces/demo/experiments/results/ledger.jsonl --results-md workspaces/demo/07_exp_results.md \
+  --replot --strict-provenance --require-table-evidence
 
 # 5. Authentic Bibliography Builder (Preprint-to-Venue Upgrade & Anti-Chimeric Verifier)
 python scripts/bib_tool.py import-workspace --workspace workspaces/demo

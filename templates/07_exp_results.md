@@ -2,7 +2,7 @@
 
 - **完成日期**：YYYY-MM-DD
 - **对应实验计划**：`06_exp_plan.md` | **运行清单**：`experiments/exp_manifest.json`
-- **原始账本与审计报告**：`experiments/results/ledger.jsonl` | `experiments/results/audit_report.md`（`audit_exp.py` 状态：`PASS`）
+- **原始账本与审计报告**：`experiments/results/ledger.jsonl` | `experiments/results/audit_report.md`（`audit_exp.py --replot --strict-provenance --require-table-evidence` 状态：`PASS`）
 - **实际执行硬件环境**：<显卡型号 × 数量、CUDA/PyTorch 版本、有效运行总卡时>
 
 ## 1. 计划覆盖率与代码版本溯源摘要

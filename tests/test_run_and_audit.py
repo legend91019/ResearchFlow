@@ -497,3 +497,280 @@ def test_stateful_audit_lock_blast_radius_and_post_audit_check(tmp_path: Path) -
     run_matrix.cmd_lock(parser.parse_args(["lock", "--manifest", str(manifest_path), "--note", "Incremental re-audit"]))
     rep_clean = audit_exp.run_audit(manifest_path, exp_dir / "results" / "ledger.jsonl", exp_dir, exp_dir / "plots")
     assert rep_clean.passed
+
+
+def test_canary_wave_selection_and_estimate_budget_guard(tmp_path: Path) -> None:
+    exp_dir = tmp_path / "experiments"
+    exp_dir.mkdir()
+    worker = exp_dir / "w.py"
+    worker.write_text(
+        "import json, pathlib, sys\n"
+        "p = pathlib.Path(sys.argv[1]); p.parent.mkdir(parents=True, exist_ok=True)\n"
+        "p.write_text(json.dumps({'sr': float(sys.argv[2])}), encoding='utf-8')\n",
+        encoding="utf-8",
+    )
+    py = sys.executable
+    manifest = {
+        "runs": [
+            {
+                "condition_id": "prep_base_cache",
+                "tier": "prep",
+                "benchmark": "ace",
+                "command": [py, "w.py", "results/prep.json", "35.4"],
+                "metrics_file": "results/prep.json",
+                "estimated_minutes": 15.0,
+            },
+            {
+                "condition_id": "ace_ours_s101",
+                "tier": "main",
+                "method": "ours",
+                "benchmark": "ace",
+                "seed": 101,
+                "command": [py, "w.py", "results/ace_ours_s101.json", "42.1"],
+                "metrics_file": "results/ace_ours_s101.json",
+                "n_steps": 240,
+                "n_holdout": 400,
+            },
+            {
+                "condition_id": "ace_ours_s202",
+                "tier": "main",
+                "method": "ours",
+                "benchmark": "ace",
+                "seed": 202,
+                "command": [py, "w.py", "results/ace_ours_s202.json", "41.8"],
+                "metrics_file": "results/ace_ours_s202.json",
+                "n_steps": 240,
+                "n_holdout": 400,
+            },
+            {
+                "condition_id": "alf_ours_s101",
+                "tier": "main",
+                "method": "ours",
+                "benchmark": "alfworld",
+                "seed": 101,
+                "command": [py, "w.py", "results/alf_ours_s101.json", "68.0"],
+                "metrics_file": "results/alf_ours_s101.json",
+                "estimated_minutes": 45.0,
+            },
+            {
+                "condition_id": "ablation_monolith",
+                "tier": "ablation",
+                "benchmark": "ace",
+                "seed": 101,
+                "n_methods": 9,
+                "n_seeds": 8,
+                "n_steps": 240,
+                "n_holdout": 401,
+                "command": [py, "w.py", "results/abl.json", "40.0"],
+                "metrics_file": "results/abl.json",
+            },
+        ]
+    }
+    manifest_p = exp_dir / "exp_manifest.json"
+    manifest_p.write_text(json.dumps(manifest, indent=2), encoding="utf-8")
+    timing_p = exp_dir / "gate2_timing.json"
+    timing_p.write_text(
+        json.dumps({"benchmarks": {"ace": {"sec_per_step": 2.0, "sec_per_holdout": 1.8}}}),
+        encoding="utf-8",
+    )
+
+    parser = run_matrix.build_parser()
+    est = run_matrix.cmd_estimate(
+        parser.parse_args(
+            [
+                "estimate",
+                "--manifest",
+                str(manifest_p),
+                "--timing-profile",
+                str(timing_p),
+                "--budget-hours",
+                "10.0",
+                "--enforce-budget",
+            ]
+        )
+    )
+    assert est["over_budget"] is True
+    assert est["status"] == "blocked_over_budget"
+    assert any("ablation_monolith" in w for w in est["granularity_warnings"])
+    assert est["canary_condition_count"] == 3  # prep_base_cache + ace_ours_s101 + alf_ours_s101
+
+    # Run Canary Wave first: executes only the 3 canary items, leaving s202 & ablation untouched
+    res_canary = run_matrix.cmd_run(parser.parse_args(["run", "--manifest", str(manifest_p), "--canary", "--commit", "v1"]))
+    assert res_canary["executed"] == 3
+    assert res_canary["completed_now"] == 3
+
+    # Follow-up full run skips the 3 completed canary items and finishes the remaining 2
+    res_full = run_matrix.cmd_run(parser.parse_args(["run", "--manifest", str(manifest_p), "--commit", "v1"]))
+    assert res_full["skipped_completed"] == 3
+    assert res_full["completed_now"] == 2
+
+
+def test_dashboard_exclusive_port_rollover_and_live_heartbeat(tmp_path: Path) -> None:
+    ws_a = tmp_path / "proj_alpha"
+    ws_b = tmp_path / "proj_beta"
+    (ws_a / "gate0_pilot" / "results").mkdir(parents=True)
+    ws_b.mkdir(parents=True)
+
+    (ws_a / "gate0_pilot" / "results" / "live_progress.json").write_text(
+        json.dumps({"phase": "online_stream", "step": 60, "total_steps": 240, "metrics": {"ours_sr": 42.5}}),
+        encoding="utf-8",
+    )
+    snap_a = exp_dashboard.collect_local_snapshot(ws_a, exp_subdir="gate0_pilot", job_id="gate0")
+    assert snap_a["workspace"] == "proj_alpha"
+    assert snap_a["job_state"] == "RUNNING"
+    assert snap_a["live_progress"]["pct"] == 25.0
+    assert snap_a["live_progress"]["metrics"]["ours_sr"] == 42.5
+
+    class DummyHandler(exp_dashboard.BaseHTTPRequestHandler):
+        def do_GET(self) -> None:  # noqa: N802
+            self.send_response(200)
+            self.end_headers()
+
+        def log_message(self, format: str, *args) -> None:  # noqa: A002
+            return
+
+    srv1, port1 = exp_dashboard.bind_exclusive_dashboard_server("127.0.0.1", 18870, DummyHandler)
+    try:
+        # Strict mode on the already-bound port MUST fail (never silently reuse on Windows!)
+        with pytest.raises((OSError, RuntimeError)):
+            exp_dashboard.bind_exclusive_dashboard_server("127.0.0.1", port1, DummyHandler, strict_port=True)
+
+        # Default mode automatically rolls over to the next free port!
+        srv2, port2 = exp_dashboard.bind_exclusive_dashboard_server("127.0.0.1", port1, DummyHandler, strict_port=False)
+        try:
+            assert port2 > port1
+        finally:
+            srv2.server_close()
+    finally:
+        srv1.server_close()
+
+
+def test_audit_four_anti_fabrication_locks(tmp_path: Path) -> None:
+    exp_dir = tmp_path / "experiments"
+    (exp_dir / "plots").mkdir(parents=True)
+    figs_dir = tmp_path / "figures"
+    figs_dir.mkdir(parents=True)
+
+    worker = exp_dir / "run_one.py"
+    worker.write_text(
+        "import json, pathlib, sys\n"
+        "out = pathlib.Path(sys.argv[1]); out.parent.mkdir(parents=True, exist_ok=True)\n"
+        "out.write_text(json.dumps({'ours_aa': 78.46, 'base_aa': 75.20}), encoding='utf-8')\n",
+        encoding="utf-8",
+    )
+    manifest_p = exp_dir / "exp_manifest.json"
+    manifest_p.write_text(
+        json.dumps(
+            {
+                "expected_figures": ["../figures/fig_e1.pdf", "../figures/fig_e1.png"],
+                "runs": [
+                    {
+                        "condition_id": "main_s42",
+                        "benchmark": "cl",
+                        "seed": 42,
+                        "command": [sys.executable, "run_one.py", "results/main_s42.json"],
+                        "metrics_file": "results/main_s42.json",
+                    }
+                ],
+            }
+        ),
+        encoding="utf-8",
+    )
+    ledger_p = exp_dir / "results" / "ledger.jsonl"
+    parser = run_matrix.build_parser()
+    run_matrix.cmd_run(parser.parse_args(["run", "--manifest", str(manifest_p), "--commit", "c1"]))
+
+    # 1. Lock A: Plot script reads valid JSON AND sneaks in hardcoded float series/dict -> MUST FAIL!
+    sneaky_plot = exp_dir / "plots" / "plot_fig1.py"
+    sneaky_plot.write_text(
+        "import json, pathlib\n"
+        "d = json.loads(pathlib.Path('results/main_s42.json').read_text())\n"
+        "PALETTE = {'ours': (0.1, 0.5, 0.8)}\n"
+        "y_fake_baseline = [70.1, 71.4, 72.8, 73.2]\n",
+        encoding="utf-8",
+    )
+    assert any("hardcoded float literals" in e for e in audit_exp.scan_plot_script_ast(sneaky_plot))
+
+    sneaky_dict = exp_dir / "plots" / "plot_dict.py"
+    sneaky_dict.write_text(
+        "import json, pathlib\n"
+        "d = json.loads(pathlib.Path('results/main_s42.json').read_text())\n"
+        "table_vals = {'ACE': 36.25, 'MemRL': 36.67, 'Ours': 38.52}\n",
+        encoding="utf-8",
+    )
+    assert any("dictionary literal" in e for e in audit_exp.scan_plot_script_ast(sneaky_dict))
+    sneaky_dict.unlink()
+
+    # 2. Lock B: Plot script reads an unprovenanced fabricated JSON under results/ -> MUST FAIL!
+    (exp_dir / "results" / "forged.json").write_text(json.dumps({"x": [1, 2], "y": [80.0, 90.0]}), encoding="utf-8")
+    sneaky_plot.write_text(
+        "import json, pathlib\n"
+        "d = json.loads(pathlib.Path('results/forged.json').read_text())\n",
+        encoding="utf-8",
+    )
+    _make_valid_pdf(figs_dir / "fig_e1.pdf")
+    _make_valid_png(figs_dir / "fig_e1.png")
+    rep_unprov = audit_exp.run_audit(manifest_p, ledger_p, exp_dir, exp_dir / "plots", figs_dir, strict_provenance=True)
+    assert not rep_unprov.passed
+    assert any("results/forged.json" in e for e in rep_unprov.errors)
+
+    # 3. Lock C & D: Clean deterministic plot script (`--replot`) + full table `@evidence` enforcement
+    sneaky_plot.write_text(
+        "import json, pathlib, struct\n"
+        "d = json.loads(pathlib.Path('results/main_s42.json').read_text())\n"
+        "figsize = (6.8, 3.4)\n"
+        "PALETTE = {'ours': (0.12, 0.46, 0.70)}\n"
+        "fdir = pathlib.Path('../figures'); fdir.mkdir(parents=True, exist_ok=True)\n"
+        "(fdir / 'fig_e1.pdf').write_bytes(b'%PDF-1.4\\n' + str(d['ours_aa']).encode() + b'0'*320 + b'\\n%%EOF\\n')\n"
+        "ihdr = struct.pack('>IIBBBBB', 640, 400, 8, 2, 0, 0, 0)\n"
+        "(fdir / 'fig_e1.png').write_bytes(b'\\x89PNG\\r\\n\\x1a\\n' + struct.pack('>I', 13) + b'IHDR' + ihdr + b'\\x00'*300)\n",
+        encoding="utf-8",
+    )
+    results_md = tmp_path / "07_exp_results.md"
+    results_md.write_text(
+        "| Method | AA |\n| :--- | :---: |\n"
+        "| Baseline | 75.20 |\n"
+        "| Ours | 78.46 <!-- @evidence:experiments/results/main_s42.json#ours_aa --> |\n",
+        encoding="utf-8",
+    )
+    rep_untagged = audit_exp.run_audit(
+        manifest_p,
+        ledger_p,
+        exp_dir,
+        exp_dir / "plots",
+        figs_dir,
+        results_md,
+        replot=True,
+        strict_provenance=True,
+        require_table_evidence=True,
+    )
+    assert not rep_untagged.passed
+    assert rep_untagged.untagged_table_rows == 1
+
+    # Add @evidence to the untagged Baseline row -> full 4-lock PASS!
+    results_md.write_text(
+        "| Method | AA |\n| :--- | :---: |\n"
+        "| Baseline | 75.20 <!-- @evidence:experiments/results/main_s42.json#base_aa --> |\n"
+        "| Ours | **`78.46 ± 0.31%`** <!-- @evidence:experiments/results/main_s42.json#ours_aa --> |\n",
+        encoding="utf-8",
+    )
+    rep_pass = audit_exp.run_audit(
+        manifest_p,
+        ledger_p,
+        exp_dir,
+        exp_dir / "plots",
+        figs_dir,
+        results_md,
+        replot=True,
+        strict_provenance=True,
+        require_table_evidence=True,
+    )
+    assert rep_pass.passed
+    assert rep_pass.replotted_scripts == 1
+    assert rep_pass.checked_evidence_tags == 2
+
+    # Post-run tampering of provenanced JSON must immediately fail SHA-256 artifact audit!
+    (exp_dir / "results" / "main_s42.json").write_text(json.dumps({"ours_aa": 99.99, "base_aa": 75.20}), encoding="utf-8")
+    rep_tampered = audit_exp.run_audit(manifest_p, ledger_p, exp_dir, exp_dir / "plots", figs_dir)
+    assert not rep_tampered.passed
+    assert any("tampered on disk" in e for e in rep_tampered.errors)

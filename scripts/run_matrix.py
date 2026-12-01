@@ -11,11 +11,15 @@ Key capabilities:
 1. `run`        : Schedules pending/failed/invalidated `condition_id`s across 1..N GPUs in parallel
                   (`--gpus 0,1,2,3` or `--workers N` for CPU/API runs), skipping conditions that
                   already have a valid `completed` entry in the append-only `ledger.jsonl`.
-                  Atomically updates `progress.json` after every state transition for `remote_gpu.py status`.
-2. `invalidate` : Appends `invalidated` tombstone records to `ledger.jsonl` (never deleting history!)
+                  Supports breadth-first first-seed `--canary` waves, `--tier`/`--wave` filtering,
+                  and SHA-256 output artifact provenance recording (`artifact_hashes`).
+2. `lock`       : Signs `audit_lock.json` binding runtime `.py` SHA-256 hashes after Gate 3 blind audit.
+3. `estimate`   : Deterministically multiplies Gate 2 empirical step/holdout timings across manifest
+                  counts, flags `>120m` coarse monolithic conditions, and blocks `>25%` budget overruns.
+4. `invalidate` : Appends `invalidated` tombstone records to `ledger.jsonl` (never deleting history!)
                   when a shared/common code bug is fixed, ensuring pre-bugfix and post-bugfix runs
                   are never mixed in final tables.
-3. `summary`    : Prints live completion/failure/invalidation counts from `manifest` + `ledger`.
+5. `summary`    : Prints live completion/failure/invalidation counts from `manifest` + `ledger`.
 
 Zero third-party dependencies (Python 3.10+ standard library only).
 """
@@ -330,6 +334,254 @@ def verify_evaluator_lock(manifest: dict[str, Any], base_dir: Path) -> tuple[str
     return eval_rel, actual_sha
 
 
+TRANSIENT_RESULT_FILES = {
+    "ledger.jsonl",
+    "progress.json",
+    "progress.json.tmp",
+    "live_progress.json",
+    "live_progress.json.tmp",
+    "live_stream_progress.json",
+    "audit_report.md",
+}
+TRACKED_DATA_SUFFIXES = {".json", ".jsonl", ".csv", ".tsv", ".npz", ".npy"}
+
+
+def _snapshot_results_mtime(results_dir: Path) -> dict[str, tuple[int, int]]:
+    snap: dict[str, tuple[int, int]] = {}
+    if not results_dir.is_dir():
+        return snap
+    base_dir = results_dir.parent
+    for root, dirs, files in os.walk(results_dir):
+        dirs[:] = [d for d in dirs if d != "logs" and not d.startswith(".")]
+        root_p = Path(root)
+        for fn in files:
+            if fn in TRANSIENT_RESULT_FILES or Path(fn).suffix.lower() not in TRACKED_DATA_SUFFIXES:
+                continue
+            fp = root_p / fn
+            try:
+                st = fp.stat()
+                snap[fp.relative_to(base_dir).as_posix()] = (st.st_mtime_ns, st.st_size)
+            except OSError:
+                continue
+    return snap
+
+
+def collect_condition_artifacts(
+    item: dict[str, Any],
+    base_dir: Path,
+    results_dir: Path,
+    pre_snap: dict[str, tuple[int, int]] | None,
+    single_worker: bool,
+) -> dict[str, str]:
+    """Collect SHA-256 provenance hashes for result data files produced by `item`."""
+    cid = str(item.get("condition_id", "")).strip()
+    candidates: set[Path] = set()
+
+    metrics_rel = str(item.get("metrics_file", "")).strip()
+    if metrics_rel:
+        mp = (base_dir / metrics_rel).resolve()
+        if mp.is_file():
+            candidates.add(mp)
+
+    for key in ("artifacts", "output_files"):
+        raw_list = item.get(key)
+        if isinstance(raw_list, list):
+            for pat in raw_list:
+                pat_s = str(pat).strip()
+                if not pat_s:
+                    continue
+                if any(ch in pat_s for ch in ("*", "?", "[")):
+                    for hit in base_dir.glob(pat_s):
+                        if hit.is_file():
+                            candidates.add(hit.resolve())
+                else:
+                    hp = (base_dir / pat_s).resolve()
+                    if hp.is_file():
+                        candidates.add(hp)
+
+    if results_dir.is_dir():
+        cid_dir = (results_dir / cid).resolve()
+        if cid_dir.is_dir():
+            for fp in cid_dir.rglob("*"):
+                if fp.is_file() and fp.suffix.lower() in TRACKED_DATA_SUFFIXES:
+                    candidates.add(fp.resolve())
+
+    if single_worker and pre_snap is not None and results_dir.is_dir():
+        post_snap = _snapshot_results_mtime(results_dir)
+        for rel_posix, sig in post_snap.items():
+            if pre_snap.get(rel_posix) != sig:
+                fp = (base_dir / rel_posix).resolve()
+                if fp.is_file():
+                    candidates.add(fp)
+
+    hashes: dict[str, str] = {}
+    base_resolved = base_dir.resolve()
+    for fp in sorted(candidates):
+        try:
+            rel = fp.relative_to(base_resolved).as_posix()
+        except ValueError:
+            continue
+        hashes[rel] = sha256_file(fp)
+    return hashes
+
+
+def select_canary_condition_ids(runs: list[dict[str, Any]]) -> set[str]:
+    """Select prep runs + breadth-first first-seed (`seed_0`) runs across primary benchmarks."""
+    prep_tags = {"prep", "canary", "setup", "wave0"}
+    non_canary_tiers = {"ablation", "aux", "scaling", "wave2", "wave3", "stress", "sensitivity"}
+
+    selected: set[str] = set()
+    primary_candidates: list[dict[str, Any]] = []
+
+    for it in runs:
+        cid = str(it.get("condition_id", "")).strip()
+        tier_l = str(it.get("tier", "main")).strip().lower()
+        wave_l = str(it.get("wave", "")).strip().lower()
+        if bool(it.get("canary")) or tier_l in prep_tags or wave_l in prep_tags:
+            selected.add(cid)
+            continue
+        if tier_l not in non_canary_tiers and wave_l not in non_canary_tiers:
+            primary_candidates.append(it)
+
+    if not primary_candidates:
+        primary_candidates = [
+            it for it in runs if str(it.get("condition_id", "")).strip() not in selected
+        ]
+
+    first_seed_by_bench: dict[str, Any] = {}
+    seen_bench_method_no_seed: set[tuple[str, str]] = set()
+    for it in primary_candidates:
+        cid = str(it.get("condition_id", "")).strip()
+        bench = str(it.get("benchmark") or "default").strip()
+        method = str(it.get("method") or cid).strip()
+        seed = it.get("seed")
+        if seed is not None and seed != "":
+            if bench not in first_seed_by_bench:
+                first_seed_by_bench[bench] = seed
+            if seed == first_seed_by_bench[bench]:
+                selected.add(cid)
+        else:
+            bm = (bench, method)
+            if bm not in seen_bench_method_no_seed:
+                seen_bench_method_no_seed.add(bm)
+                selected.add(cid)
+    return selected
+
+
+def estimate_manifest_runtime(
+    manifest: dict[str, Any],
+    timing_profile: dict[str, Any] | None = None,
+    workers: int = 1,
+    budget_hours: float = 0.0,
+    max_condition_minutes: float = 120.0,
+    overrun_tolerance: float = 0.25,
+) -> dict[str, Any]:
+    """Deterministically multiply Gate 2 empirical timings across manifest runs & audit condition granularity."""
+    t_prof = timing_profile or {}
+    bench_timings = t_prof.get("benchmarks") if isinstance(t_prof.get("benchmarks"), dict) else {}
+    default_step_sec = float(t_prof.get("default_sec_per_step", 0.0) or 0.0)
+    default_holdout_sec = float(t_prof.get("default_sec_per_holdout", default_step_sec) or 0.0)
+
+    runs = manifest.get("runs") or []
+    canary_ids = select_canary_condition_ids(runs)
+    per_run: list[dict[str, Any]] = []
+    granularity_warnings: list[str] = []
+    unestimated_conditions: list[str] = []
+    by_tier_min: dict[str, float] = {}
+
+    for it in runs:
+        cid = str(it.get("condition_id", "")).strip()
+        tier = str(it.get("tier", "main")).strip() or "main"
+        bench = str(it.get("benchmark", "")).strip()
+        b_cfg = bench_timings.get(bench) if isinstance(bench_timings.get(bench), dict) else {}
+
+        bundled_methods = int(it.get("n_methods", 1) or 1)
+        seeds_field = it.get("seeds")
+        bundled_seeds = len(seeds_field) if isinstance(seeds_field, list) and seeds_field else int(it.get("n_seeds", 1) or 1)
+        bundle_factor = max(1, bundled_methods * bundled_seeds)
+
+        est_min: float | None = None
+        if isinstance(it.get("estimated_minutes"), (int, float)):
+            est_min = float(it["estimated_minutes"])
+        else:
+            n_steps = float(it.get("n_steps") or it.get("n_episodes") or b_cfg.get("n_steps") or 0.0)
+            step_s = float(it.get("sec_per_step") or b_cfg.get("sec_per_step") or default_step_sec or 0.0)
+            avg_env_steps = float(it.get("avg_env_steps") or b_cfg.get("avg_env_steps") or 1.0)
+
+            n_hold = float(it.get("n_holdout") or b_cfg.get("n_holdout") or 0.0)
+            hold_s = float(it.get("sec_per_holdout") or b_cfg.get("sec_per_holdout") or default_holdout_sec or step_s)
+            hold_act_rate = float(it.get("holdout_active_rate", b_cfg.get("holdout_active_rate", 1.0)))
+
+            post_s = float(it.get("postproc_sec") or b_cfg.get("postproc_sec") or 0.0)
+            if (n_steps > 0 and step_s > 0) or (n_hold > 0 and hold_s > 0) or post_s > 0:
+                online_sec = n_steps * avg_env_steps * step_s * bundle_factor
+                holdout_sec = n_hold * hold_act_rate * hold_s * bundle_factor
+                est_min = (online_sec + holdout_sec + post_s) / 60.0
+
+        if est_min is None:
+            unestimated_conditions.append(cid)
+            est_val = 0.0
+        else:
+            est_val = round(max(0.0, est_min), 2)
+
+        by_tier_min[tier] = by_tier_min.get(tier, 0.0) + est_val
+        per_run.append(
+            {
+                "condition_id": cid,
+                "tier": tier,
+                "benchmark": bench,
+                "estimated_minutes": est_val if est_min is not None else None,
+                "bundle_factor": bundle_factor,
+                "is_canary": cid in canary_ids,
+            }
+        )
+
+        if est_min is not None and est_val > max_condition_minutes:
+            granularity_warnings.append(
+                f"Condition `{cid}` estimated at {est_val:.1f} min (> {max_condition_minutes:.0f} min atomic cap). "
+                "Split across `benchmark x seed` or `benchmark x method x seed`."
+            )
+        elif bundle_factor > 1 and (bundled_seeds > 1 or bundled_methods > 2):
+            granularity_warnings.append(
+                f"Condition `{cid}` bundles {bundled_methods} method(s) x {bundled_seeds} seed(s) ({bundle_factor}x) in a single opaque job."
+            )
+
+    eff_workers = max(1, int(workers))
+    total_min = sum(r["estimated_minutes"] or 0.0 for r in per_run)
+    max_single_min = max((r["estimated_minutes"] or 0.0 for r in per_run), default=0.0)
+    wall_min = max(max_single_min, total_min / eff_workers)
+    canary_min = sum((r["estimated_minutes"] or 0.0) for r in per_run if r["is_canary"])
+
+    total_gpu_h = round(total_min / 60.0, 2)
+    wall_h = round(wall_min / 60.0, 2)
+    canary_h = round(canary_min / 60.0, 2)
+    cap_h = round(budget_hours * (1.0 + overrun_tolerance), 2) if budget_hours > 0 else None
+    over_budget = bool(budget_hours > 0 and wall_h > (budget_hours * (1.0 + overrun_tolerance)))
+
+    ranked = sorted(
+        [r for r in per_run if r["estimated_minutes"] is not None],
+        key=lambda x: float(x["estimated_minutes"] or 0.0),
+        reverse=True,
+    )
+
+    return {
+        "status": "over_budget" if over_budget else "ok",
+        "total_conditions": len(runs),
+        "workers": eff_workers,
+        "total_gpu_hours": total_gpu_h,
+        "estimated_wall_hours": wall_h,
+        "canary_condition_count": len(canary_ids),
+        "canary_gpu_hours": canary_h,
+        "budget_hours": budget_hours if budget_hours > 0 else None,
+        "budget_ceiling_with_tolerance_hours": cap_h,
+        "over_budget": over_budget,
+        "by_tier_gpu_hours": {k: round(v / 60.0, 2) for k, v in sorted(by_tier_min.items())},
+        "top_time_consumers": ranked[:5],
+        "unestimated_conditions": unestimated_conditions,
+        "granularity_warnings": granularity_warnings,
+    }
+
+
 def execute_one_condition(
     item: dict[str, Any],
     base_dir: Path,
@@ -339,6 +591,7 @@ def execute_one_condition(
     git_sha: str,
     eval_sha: str,
     frozen_runtime_hashes: dict[str, str] | None = None,
+    single_worker: bool = False,
 ) -> dict[str, Any]:
     cid = str(item["condition_id"]).strip()
     if frozen_runtime_hashes is not None:
@@ -390,6 +643,9 @@ def execute_one_condition(
             else:
                 env[str(k)] = str(v)
 
+    results_dir = log_dir.parent
+    pre_snap = _snapshot_results_mtime(results_dir) if single_worker else None
+
     t0 = time.monotonic()
     with log_file.open("ab") as lf:
         header = f"\n=== [ResearchFlow run_matrix] {cid} | start={started_at} | gpu={gpu_slot} | commit={git_sha} ===\n"
@@ -419,6 +675,11 @@ def execute_one_condition(
                 metrics_err = f"Failed to parse metrics_file {metrics_rel}: {exc}"
 
     final_status = "completed" if (proc.returncode == 0 and not metrics_err) else "failed"
+    artifact_hashes = (
+        collect_condition_artifacts(item, base_dir, results_dir, pre_snap, single_worker=single_worker)
+        if final_status == "completed"
+        else {}
+    )
     rec: dict[str, Any] = {
         "condition_id": cid,
         "status": final_status,
@@ -432,6 +693,7 @@ def execute_one_condition(
         "seed": item.get("seed"),
         "tier": item.get("tier", "main"),
         "metrics_file": metrics_rel,
+        "artifact_hashes": artifact_hashes,
         "metrics": metrics_data,
         "error": metrics_err,
         "timestamp": utc_now_iso(),
@@ -459,6 +721,10 @@ def cmd_run(args: argparse.Namespace) -> dict[str, Any]:
 
     existing_states = resolve_effective_states(load_ledger_records(ledger_path))
     only_filter = set(args.only or ())
+    tier_filter = {t.strip() for t in str(getattr(args, "tier", "") or "").split(",") if t.strip()}
+    wave_filter = {w.strip() for w in str(getattr(args, "wave", "") or "").split(",") if w.strip()}
+    canary_only = bool(getattr(args, "canary", False))
+    canary_ids = select_canary_condition_ids(manifest["runs"]) if canary_only else set()
 
     pending_items: list[dict[str, Any]] = []
     skipped_completed = 0
@@ -466,7 +732,12 @@ def cmd_run(args: argparse.Namespace) -> dict[str, Any]:
         cid = str(item["condition_id"]).strip()
         if only_filter and cid not in only_filter:
             continue
-        if args.tier and str(item.get("tier", "main")) != args.tier:
+        if tier_filter and str(item.get("tier", "main")) not in tier_filter:
+            continue
+        item_wave = str(item.get("wave") or item.get("tier") or "main")
+        if wave_filter and item_wave not in wave_filter:
+            continue
+        if canary_only and cid not in canary_ids:
             continue
         st = existing_states.get(cid)
         if st and st.get("status") == "completed" and not args.force:
@@ -482,6 +753,7 @@ def cmd_run(args: argparse.Namespace) -> dict[str, Any]:
             "skipped_completed": skipped_completed,
             "completed_now": 0,
             "failed_now": 0,
+            "canary_mode": canary_only,
             "audit_lock": str(lock_used) if lock_used else None,
         }
 
@@ -507,6 +779,7 @@ def cmd_run(args: argparse.Namespace) -> dict[str, Any]:
                 git_sha,
                 eval_sha,
                 frozen_runtime_hashes=startup_runtime_hashes,
+                single_worker=(num_workers == 1),
             )
         finally:
             slot_queue.put(slot)
@@ -603,12 +876,32 @@ def build_parser() -> argparse.ArgumentParser:
     p_run.add_argument("--workdir", default="", help="Working directory for run commands (defaults to manifest dir).")
     p_run.add_argument("--gpus", default="", help="Comma-separated GPU IDs, e.g. `0` or `0,1,2,3`.")
     p_run.add_argument("--workers", type=int, default=1, help="Worker count when `--gpus` is omitted (CPU/API runs).")
-    p_run.add_argument("--tier", default="", help="Optional tier filter (e.g. `main`, `ablation`, `probe`).")
+    p_run.add_argument("--tier", default="", help="Optional comma-separated tier filter (e.g. `prep,main`, `ablation`).")
+    p_run.add_argument("--wave", default="", help="Optional comma-separated wave filter (matches `wave` or `tier`).")
+    p_run.add_argument(
+        "--canary",
+        action="store_true",
+        help="Run only prep + breadth-first 1st-seed (`seed_0`) canary conditions across primary benchmarks.",
+    )
     p_run.add_argument("--only", action="append", default=[], help="Run only specific `condition_id`(s).")
     p_run.add_argument("--commit", default="", help="Explicit git commit tag when running on synced remote dir.")
     p_run.add_argument("--audit-lock", default="", help="Optional path to `audit_lock.json` (auto-checked if present).")
     p_run.add_argument("--require-audit-lock", action="store_true", help="Fail if a valid `audit_lock.json` is not present.")
     p_run.add_argument("--force", action="store_true", help="Re-run even already `completed` conditions.")
+
+    p_est = sub.add_parser(
+        "estimate",
+        help="Deterministically multiply Gate 2 empirical timings across manifest runs and audit condition granularity.",
+    )
+    p_est.add_argument("--manifest", required=True, help="Path to `exp_manifest.json`.")
+    p_est.add_argument("--timing-profile", default="", help="Optional JSON file with Gate 2 measured timings.")
+    p_est.add_argument("--gpus", default="", help="Comma-separated GPU IDs (sets parallel worker count).")
+    p_est.add_argument("--workers", type=int, default=1, help="Parallel worker count when `--gpus` is omitted.")
+    p_est.add_argument("--budget-hours", type=float, default=0.0, help="Agreed wall-clock budget cap in hours.")
+    p_est.add_argument("--max-condition-minutes", type=float, default=120.0, help="Max target minutes per atomic condition.")
+    p_est.add_argument("--overrun-tolerance", type=float, default=0.25, help="Allowed overrun fraction before blocking (default: 0.25).")
+    p_est.add_argument("--enforce-budget", action="store_true", help="Return non-zero exit code when over budget ceiling.")
+    p_est.add_argument("--enforce-granularity", action="store_true", help="Return non-zero exit code on coarse monolithic conditions.")
 
     p_lock = sub.add_parser("lock", help="Sign or refresh `audit_lock.json` binding runtime `.py` SHA-256 hashes.")
     p_lock.add_argument("--manifest", required=True, help="Path to `exp_manifest.json`.")
@@ -660,14 +953,49 @@ def cmd_lock(args: argparse.Namespace) -> dict[str, Any]:
     }
 
 
+def cmd_estimate(args: argparse.Namespace) -> dict[str, Any]:
+    manifest_path = Path(args.manifest).resolve()
+    manifest = load_manifest(manifest_path)
+    timing_profile: dict[str, Any] | None = None
+    if args.timing_profile:
+        tp_path = Path(args.timing_profile).resolve()
+        timing_profile = json.loads(tp_path.read_text(encoding="utf-8"))
+    gpu_list = [g.strip() for g in (args.gpus or "").split(",") if g.strip()]
+    eff_workers = len(gpu_list) if gpu_list else max(1, int(args.workers))
+    rep = estimate_manifest_runtime(
+        manifest=manifest,
+        timing_profile=timing_profile,
+        workers=eff_workers,
+        budget_hours=float(args.budget_hours or 0.0),
+        max_condition_minutes=float(args.max_condition_minutes or 120.0),
+        overrun_tolerance=float(args.overrun_tolerance if args.overrun_tolerance is not None else 0.25),
+    )
+    if args.enforce_budget and rep["over_budget"]:
+        rep["status"] = "blocked_over_budget"
+    elif args.enforce_granularity and rep["granularity_warnings"]:
+        rep["status"] = "blocked_coarse_granularity"
+    return rep
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
-    dispatch = {"run": cmd_run, "lock": cmd_lock, "invalidate": cmd_invalidate, "summary": cmd_summary}
+    dispatch = {
+        "run": cmd_run,
+        "lock": cmd_lock,
+        "estimate": cmd_estimate,
+        "invalidate": cmd_invalidate,
+        "summary": cmd_summary,
+    }
     try:
         out = dispatch[args.subcommand](args)
         print(json.dumps(out, indent=2, ensure_ascii=False))
-        return 0 if out.get("status") != "partial_failure" else 2
+        st = str(out.get("status", "ok"))
+        if st == "partial_failure":
+            return 2
+        if st.startswith("blocked_"):
+            return 3
+        return 0
     except Exception as exc:
         print(json.dumps({"status": "error", "error": str(exc)}, indent=2, ensure_ascii=False), file=sys.stderr)
         return 1

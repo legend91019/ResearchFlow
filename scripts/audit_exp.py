@@ -26,6 +26,7 @@ import math
 from pathlib import Path
 import re
 import struct
+import subprocess
 import sys
 from typing import Any
 
@@ -50,7 +51,84 @@ except ModuleNotFoundError:
         sha256_file,
     )
 
-EVIDENCE_TAG_RE = re.compile(r"([+-]?\d+\.\d+)\s*(?:%|)\s*<!--\s*@evidence:([^#>]+)#([A-Za-z0-9_.-]+)\s*-->")
+EVIDENCE_TAG_RE = re.compile(
+    r"([+-]?\d+\.\d+)(?:[`*\s%]|(?:±|\\pm|\+-)\s*\d+\.\d+)*<!--\s*@evidence:([^#>]+)#([A-Za-z0-9_.-]+)\s*-->"
+)
+RESULT_PATH_LITERAL_RE = re.compile(
+    r"(?:^|/|(?:\.\./)+)(results/[A-Za-z0-9_./-]+\.(?:json|jsonl|csv|tsv|npz|npy))$"
+)
+MD_FLOAT_CELL_RE = re.compile(r"(?<![A-Za-z0-9_])[+-]?\d+\.\d+(?![A-Za-z0-9_])")
+
+LAYOUT_KWARG_WHITELIST = {
+    "figsize",
+    "xlim",
+    "ylim",
+    "zlim",
+    "bbox_to_anchor",
+    "rect",
+    "pad",
+    "wspace",
+    "hspace",
+    "width_ratios",
+    "height_ratios",
+    "dashes",
+    "color",
+    "c",
+    "facecolor",
+    "edgecolor",
+    "alpha",
+    "margins",
+    "position",
+    "xy",
+    "xytext",
+    "yticks",
+    "xticks",
+    "bins",
+    "quantiles",
+    "percentiles",
+    "aspect",
+    "gridspec_kw",
+}
+LAYOUT_VAR_SUBSTRINGS = (
+    "color",
+    "rgb",
+    "rgba",
+    "palette",
+    "cmap",
+    "figsize",
+    "xlim",
+    "ylim",
+    "zlim",
+    "tick",
+    "bin",
+    "margin",
+    "ratio",
+    "bbox",
+    "offset",
+    "pos",
+    "alpha",
+    "dash",
+    "style",
+    "width",
+    "lw",
+    "zorder",
+    "pad",
+    "grid",
+)
+LAYOUT_CALL_WHITELIST = {
+    "set_xlim",
+    "set_ylim",
+    "set_zlim",
+    "set_xticks",
+    "set_yticks",
+    "subplots",
+    "figure",
+    "GridSpec",
+    "subplots_adjust",
+    "linspace",
+    "arange",
+    "logspace",
+}
 
 
 @dataclass
@@ -65,8 +143,11 @@ class AuditReport:
     warnings: list[str] = field(default_factory=list)
     commits_seen: list[str] = field(default_factory=list)
     checked_plots: int = 0
+    replotted_scripts: int = 0
     checked_figures: int = 0
+    checked_artifacts: int = 0
     checked_evidence_tags: int = 0
+    untagged_table_rows: int = 0
 
 
 def _contains_nonfinite(obj: Any) -> bool:
@@ -87,8 +168,52 @@ def _numeric_signature(metrics: dict[str, Any]) -> tuple[tuple[str, float], ...]
     return tuple(pairs)
 
 
+def _is_signed_float_literal(node: ast.AST) -> bool:
+    if isinstance(node, ast.Constant) and isinstance(node.value, float):
+        return True
+    if (
+        isinstance(node, ast.UnaryOp)
+        and isinstance(node.op, (ast.USub, ast.UAdd))
+        and isinstance(node.operand, ast.Constant)
+        and isinstance(node.operand.value, float)
+    ):
+        return True
+    return False
+
+
+def _mark_subtree(root_node: ast.AST, bucket: set[int]) -> None:
+    for sub in ast.walk(root_node):
+        bucket.add(id(sub))
+
+
+def _target_is_layout_var(targets: list[ast.AST]) -> bool:
+    names: list[str] = []
+    for t in targets:
+        for sub in ast.walk(t):
+            if isinstance(sub, ast.Name):
+                names.append(sub.id.lower())
+    return bool(names) and all(any(tok in nm for tok in LAYOUT_VAR_SUBSTRINGS) for nm in names)
+
+
+def extract_plot_result_paths(py_path: Path) -> set[str]:
+    """Extract literal `results/...` data file paths referenced inside a plot script."""
+    src = py_path.read_text(encoding="utf-8", errors="replace")
+    try:
+        tree = ast.parse(src, filename=str(py_path))
+    except SyntaxError:
+        return set()
+    found: set[str] = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Constant) and isinstance(node.value, str):
+            norm = node.value.strip().replace("\\", "/")
+            m = RESULT_PATH_LITERAL_RE.search(norm)
+            if m:
+                found.add(m.group(1))
+    return found
+
+
 def scan_plot_script_ast(py_path: Path) -> list[str]:
-    """Check whether a plotting script hardcodes >=4 float literals without reading any external data file."""
+    """Enforce zero hardcoded empirical float arrays/dicts in plot scripts, even when file I/O is present."""
     src = py_path.read_text(encoding="utf-8", errors="replace")
     try:
         tree = ast.parse(src, filename=str(py_path))
@@ -106,12 +231,19 @@ def scan_plot_script_ast(py_path: Path) -> list[str]:
         "read_parquet",
         "loadtxt",
         "genfromtxt",
+        "fromfile",
     }
     has_data_read = False
-    list_float_literals = 0
+    whitelisted_ids: set[int] = set()
 
     for node in ast.walk(tree):
-        if isinstance(node, ast.Call):
+        if isinstance(node, ast.Assign) and _target_is_layout_var(node.targets):
+            _mark_subtree(node.value, whitelisted_ids)
+        elif isinstance(node, ast.AnnAssign) and node.value is not None and _target_is_layout_var([node.target]):
+            _mark_subtree(node.value, whitelisted_ids)
+        elif isinstance(node, ast.keyword) and node.arg in LAYOUT_KWARG_WHITELIST:
+            _mark_subtree(node.value, whitelisted_ids)
+        elif isinstance(node, ast.Call):
             fn_name = ""
             if isinstance(node.func, ast.Name):
                 fn_name = node.func.id
@@ -119,21 +251,45 @@ def scan_plot_script_ast(py_path: Path) -> list[str]:
                 fn_name = node.func.attr
             if fn_name in data_load_names:
                 has_data_read = True
-        elif isinstance(node, (ast.List, ast.Tuple)):
-            floats_in_seq = [
-                elt
-                for elt in node.elts
-                if isinstance(elt, ast.Constant) and isinstance(elt.value, float)
-            ]
+            if fn_name in LAYOUT_CALL_WHITELIST:
+                for arg in node.args:
+                    _mark_subtree(arg, whitelisted_ids)
+                for kw in node.keywords:
+                    _mark_subtree(kw.value, whitelisted_ids)
+
+    seq_float_literals = 0
+    dict_float_literals = 0
+    for node in ast.walk(tree):
+        if id(node) in whitelisted_ids:
+            continue
+        if isinstance(node, (ast.List, ast.Tuple)):
+            floats_in_seq = [elt for elt in node.elts if _is_signed_float_literal(elt)]
             if len(floats_in_seq) >= 3:
-                list_float_literals += len(floats_in_seq)
+                seq_float_literals += len(floats_in_seq)
+        elif isinstance(node, ast.Dict):
+            str_float_pairs = [
+                k
+                for k, v in zip(node.keys, node.values)
+                if isinstance(k, ast.Constant)
+                and isinstance(k.value, str)
+                and v is not None
+                and _is_signed_float_literal(v)
+            ]
+            if len(str_float_pairs) >= 3:
+                dict_float_literals += len(str_float_pairs)
 
     issues: list[str] = []
     if not has_data_read:
         issues.append(f"Plot script `{py_path.name}` does not read any external JSON/CSV/NPZ data file.")
-    if list_float_literals >= 4 and not has_data_read:
+    if seq_float_literals >= 3:
         issues.append(
-            f"Plot script `{py_path.name}` contains {list_float_literals} hardcoded float literals in sequences without loading results from disk."
+            f"Plot script `{py_path.name}` contains {seq_float_literals} hardcoded float literals in data sequences "
+            "(all plotted series must be loaded dynamically from `results/`, even if `open`/`load` is called elsewhere)."
+        )
+    if dict_float_literals >= 3:
+        issues.append(
+            f"Plot script `{py_path.name}` contains {dict_float_literals} hardcoded float values in a dictionary literal "
+            "(load all baseline/ablation metrics from `results/`)."
         )
     return issues
 
@@ -173,9 +329,43 @@ def resolve_json_keypath(data: Any, keypath: str) -> float:
     return float(cur)
 
 
-def verify_markdown_evidence_tags(md_path: Path, base_dir: Path) -> tuple[int, list[str]]:
+def count_untagged_markdown_table_rows(text: str) -> tuple[int, list[str]]:
+    """Detect Markdown table data rows containing decimal floats without any `@evidence:` provenance tag."""
+    untagged_examples: list[str] = []
+    count = 0
+    lines = text.splitlines()
+    in_table = False
+    seen_sep = False
+
+    for lineno, raw in enumerate(lines, start=1):
+        s = raw.strip()
+        if not s.startswith("|") or s.count("|") < 2:
+            in_table = False
+            seen_sep = False
+            continue
+        inner = s.strip("|").strip()
+        if re.fullmatch(r"[\s:|=-]+", inner) and "-" in inner:
+            in_table = True
+            seen_sep = True
+            continue
+        if not in_table or not seen_sep:
+            in_table = True
+            continue
+        if MD_FLOAT_CELL_RE.search(s) and "@evidence:" not in s:
+            count += 1
+            if len(untagged_examples) < 5:
+                untagged_examples.append(f"L{lineno}: {s[:90]}")
+    return count, untagged_examples
+
+
+def verify_markdown_evidence_tags(
+    md_path: Path,
+    base_dir: Path,
+    require_table_evidence: bool = False,
+) -> tuple[int, int, list[str], list[str]]:
     text = md_path.read_text(encoding="utf-8")
     errors: list[str] = []
+    warnings: list[str] = []
     checked = 0
     cache: dict[Path, Any] = {}
 
@@ -185,6 +375,10 @@ def verify_markdown_evidence_tags(md_path: Path, base_dir: Path) -> tuple[int, l
         rel_file = match.group(2).strip()
         keypath = match.group(3).strip()
         target = (base_dir / rel_file).resolve()
+        if not target.is_file():
+            alt_target = (md_path.parent / rel_file).resolve()
+            if alt_target.is_file():
+                target = alt_target
         if not target.is_file():
             errors.append(f"@evidence file missing: {rel_file} (referenced in {md_path.name})")
             continue
@@ -203,7 +397,21 @@ def verify_markdown_evidence_tags(md_path: Path, base_dir: Path) -> tuple[int, l
             errors.append(
                 f"@evidence numeric mismatch for {rel_file}#{keypath}: report shows {shown_val}, raw value is {raw_val}"
             )
-    return checked, errors
+
+    untagged_cnt, examples = count_untagged_markdown_table_rows(text)
+    if untagged_cnt > 0:
+        msg = (
+            f"`{md_path.name}` has {untagged_cnt} quantitative table row(s) with decimal numbers lacking "
+            f"`<!-- @evidence:path#key -->` provenance tags (e.g. {', '.join(examples[:3])})."
+        )
+        if require_table_evidence:
+            errors.append(msg)
+        else:
+            warnings.append(f"UNTAGGED_TABLE_NUMBERS: {msg}")
+    elif require_table_evidence and checked == 0:
+        errors.append(f"`{md_path.name}` contains zero `@evidence:` provenance tags (`--require-table-evidence` is enabled).")
+
+    return checked, untagged_cnt, errors, warnings
 
 
 def run_audit(
@@ -213,8 +421,12 @@ def run_audit(
     plots_dir: Path | None = None,
     figures_dir: Path | None = None,
     results_md: Path | None = None,
+    replot: bool = False,
+    strict_provenance: bool = False,
+    require_table_evidence: bool = False,
 ) -> AuditReport:
     report = AuditReport(passed=True)
+    base_dir = base_dir.resolve()
     manifest = load_manifest(manifest_path)
     records = load_ledger_records(ledger_path)
     states = resolve_effective_states(records)
@@ -258,9 +470,19 @@ def run_audit(
     elif str(manifest.get("audit_lock_path", "")).strip():
         report.errors.append(f"Declared `audit_lock_path` missing: {lock_path}")
 
-    # 2. Coverage, version compatibility, and metric integrity
+    # 2. Coverage, version compatibility, artifact provenance registry, and metric integrity
     commits_used: set[str] = set()
     sig_buckets: dict[tuple[str, str], list[str]] = {}
+    provenanced_rel_paths: set[str] = set()
+    has_ledger_artifact_hashes = False
+
+    for da in manifest.get("derived_artifacts") or []:
+        da_s = str(da).strip()
+        if da_s:
+            try:
+                provenanced_rel_paths.add((base_dir / da_s).resolve().relative_to(base_dir).as_posix())
+            except ValueError:
+                provenanced_rel_paths.add(da_s.replace("\\", "/"))
 
     for item in manifest["runs"]:
         cid = str(item["condition_id"]).strip()
@@ -276,6 +498,28 @@ def run_audit(
             c_sha = str(st.get("git_commit", "")).strip()
             if c_sha and c_sha != "unversioned":
                 commits_used.add(c_sha)
+
+            m_rel = str(st.get("metrics_file") or item.get("metrics_file") or "").strip()
+            if m_rel:
+                try:
+                    provenanced_rel_paths.add((base_dir / m_rel).resolve().relative_to(base_dir).as_posix())
+                except ValueError:
+                    provenanced_rel_paths.add(m_rel.replace("\\", "/"))
+
+            art_hashes = st.get("artifact_hashes")
+            if isinstance(art_hashes, dict) and art_hashes:
+                has_ledger_artifact_hashes = True
+                for rel_p, exp_digest in art_hashes.items():
+                    rel_s = str(rel_p).strip().replace("\\", "/")
+                    provenanced_rel_paths.add(rel_s)
+                    art_fp = (base_dir / rel_s).resolve()
+                    report.checked_artifacts += 1
+                    if not art_fp.is_file():
+                        report.errors.append(f"Provenanced result artifact missing for `{cid}`: {rel_s}")
+                    elif exp_digest and sha256_file(art_fp).lower() != str(exp_digest).lower():
+                        report.errors.append(
+                            f"Result artifact `{rel_s}` tampered on disk after `{cid}` completed (SHA-256 mismatch vs ledger)."
+                        )
 
             metrics = st.get("metrics")
             if isinstance(metrics, dict):
@@ -312,12 +556,54 @@ def run_audit(
                 "Verify whether an ablation flag is unwired or the mechanism genuinely had zero effect."
             )
 
-    # 4. Plot scripts AST anti-hardcoding check
+    # 4. Plot scripts AST anti-hardcoding check, artifact provenance check, and optional `--replot` execution
+    enforce_prov = strict_provenance or has_ledger_artifact_hashes
     if plots_dir and plots_dir.is_dir():
-        for py_file in sorted(plots_dir.glob("*.py")):
+        plot_files = sorted(plots_dir.glob("*.py"))
+        for py_file in plot_files:
             report.checked_plots += 1
-            for err in scan_plot_script_ast(py_file):
+            ast_errs = scan_plot_script_ast(py_file)
+            for err in ast_errs:
                 report.errors.append(err)
+
+            for ref_rel in sorted(extract_plot_result_paths(py_file)):
+                cand_a = (base_dir / ref_rel).resolve()
+                cand_b = (plots_dir / ref_rel).resolve()
+                resolved_ref = cand_a if cand_a.is_file() else (cand_b if cand_b.is_file() else cand_a)
+                try:
+                    norm_rel = resolved_ref.relative_to(base_dir).as_posix()
+                except ValueError:
+                    norm_rel = ref_rel
+                if not resolved_ref.is_file():
+                    if enforce_prov:
+                        report.errors.append(f"Plot script `{py_file.name}` reads missing result file `{norm_rel}`.")
+                    continue
+                if norm_rel not in provenanced_rel_paths and norm_rel != "results/ledger.jsonl":
+                    msg = (
+                        f"Plot script `{py_file.name}` reads `{norm_rel}` which is not registered in `ledger.jsonl` "
+                        "completed run artifacts or `manifest.derived_artifacts`."
+                    )
+                    if enforce_prov:
+                        report.errors.append(msg)
+                    else:
+                        report.warnings.append(f"UNPROVENANCED_PLOT_INPUT: {msg}")
+
+            if replot and not ast_errs:
+                proc = subprocess.run(
+                    [sys.executable, str(py_file)],
+                    cwd=str(base_dir),
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.PIPE,
+                    text=True,
+                    timeout=120,
+                    check=False,
+                )
+                report.replotted_scripts += 1
+                if proc.returncode != 0:
+                    err_tail = (proc.stderr or proc.stdout or "").strip()[-400:]
+                    report.errors.append(
+                        f"Plot script `{py_file.name}` failed during `--replot` (exit {proc.returncode}): {err_tail}"
+                    )
 
     # 5. Expected figure binary header & dimension check
     expected_figs = manifest.get("expected_figures") or []
@@ -330,11 +616,17 @@ def run_audit(
             report.checked_figures += 1
             report.errors.extend(check_figure_binary(fig_path))
 
-    # 6. Markdown `@evidence` numeric grounding check
+    # 6. Markdown `@evidence` numeric grounding & quantitative table coverage check
     if results_md and results_md.is_file():
-        cnt, ev_errs = verify_markdown_evidence_tags(results_md, base_dir)
+        cnt, untagged_cnt, ev_errs, ev_warns = verify_markdown_evidence_tags(
+            results_md,
+            base_dir,
+            require_table_evidence=require_table_evidence,
+        )
         report.checked_evidence_tags = cnt
+        report.untagged_table_rows = untagged_cnt
         report.errors.extend(ev_errs)
+        report.warnings.extend(ev_warns)
 
     report.passed = len(report.errors) == 0
     return report
@@ -374,6 +666,17 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--plots-dir", default="plots", help="Directory containing `plot_*.py` scripts.")
     p.add_argument("--figures-dir", default="figures", help="Directory containing rendered `.pdf`/`.png` figures.")
     p.add_argument("--results-md", default="", help="Optional path to `07_exp_results.md` for `@evidence` verification.")
+    p.add_argument("--replot", action="store_true", help="Re-execute all `plots/*.py` scripts cleanly before verifying figures.")
+    p.add_argument(
+        "--strict-provenance",
+        action="store_true",
+        help="Fail if any `plots/*.py` reads a `results/` file not tracked by `ledger.jsonl` or `derived_artifacts`.",
+    )
+    p.add_argument(
+        "--require-table-evidence",
+        action="store_true",
+        help="Fail if quantitative table rows in `--results-md` omit `<!-- @evidence:path#key -->` tags.",
+    )
     p.add_argument("--out", default="", help="Optional path to write Markdown audit report.")
     return p
 
@@ -387,7 +690,17 @@ def main(argv: list[str] | None = None) -> int:
     figures_dir = (base_dir / args.figures_dir).resolve() if args.figures_dir else None
     results_md = (base_dir / args.results_md).resolve() if args.results_md else None
 
-    rep = run_audit(manifest_path, ledger_path, base_dir, plots_dir, figures_dir, results_md)
+    rep = run_audit(
+        manifest_path,
+        ledger_path,
+        base_dir,
+        plots_dir,
+        figures_dir,
+        results_md,
+        replot=bool(args.replot),
+        strict_provenance=bool(args.strict_provenance),
+        require_table_evidence=bool(args.require_table_evidence),
+    )
     if args.out:
         out_p = Path(args.out).resolve()
         out_p.parent.mkdir(parents=True, exist_ok=True)

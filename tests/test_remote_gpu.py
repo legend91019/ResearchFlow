@@ -215,3 +215,95 @@ def test_push_and_status_with_mock_runner(tmp_path: Path) -> None:
     assert st_res["state"] == "COMPLETED"
     assert st_res["anomalies"] == []
     assert st_res["progress"]["done"] == 16
+
+
+def test_wait_polls_until_completed_and_tolerates_transient_ssh_blip(tmp_path: Path) -> None:
+    ws = tmp_path / "ws_wait"
+    ws.mkdir()
+    remote_gpu.save_profile(
+        ws,
+        remote_gpu.RemoteProfile(
+            host="gpu.wait.test",
+            port=22,
+            user="root",
+            key_path=str(ws / ".ssh" / "id_ed25519"),
+            remote_dir="/root/autodl-tmp/rf_wait",
+        ),
+    )
+
+    seq = [
+        subprocess.CompletedProcess(
+            args=["ssh"],
+            returncode=0,
+            stdout=json.dumps({"exists": True, "state": "RUNNING", "alive": True, "exit_code": None, "log_tail": "step 1"}).encode(),
+            stderr=b"",
+        ),
+        subprocess.CompletedProcess(args=["ssh"], returncode=255, stdout=b"", stderr=b"ssh: transient connection reset"),
+        subprocess.CompletedProcess(
+            args=["ssh"],
+            returncode=0,
+            stdout=json.dumps(
+                {"exists": True, "state": "COMPLETED", "alive": False, "exit_code": 0, "log_tail": "done", "progress": {"pct": 100.0}}
+            ).encode(),
+            stderr=b"",
+        ),
+    ]
+    idx = {"i": 0}
+    now = {"t": 0.0}
+
+    def fake_runner(profile: remote_gpu.RemoteProfile, remote_cmd: str, stdin_bytes: bytes | None, timeout: int):
+        res = seq[idx["i"]]
+        idx["i"] += 1
+        return res
+
+    def fake_sleep(sec: float) -> None:
+        now["t"] += sec
+
+    parser = remote_gpu.build_parser()
+    out = remote_gpu.cmd_wait(
+        parser.parse_args(["wait", "--workspace", str(ws), "--job-id", "smoke1", "--poll-sec", "5", "--timeout", "120"]),
+        runner=fake_runner,
+        sleep_fn=fake_sleep,
+        clock_fn=lambda: now["t"],
+    )
+    assert out["status"] == "ok"
+    assert out["exit_code"] == 0
+    assert out["polls"] == 3
+    assert out["job"]["state"] == "COMPLETED"
+
+
+def test_wait_abort_on_anomaly_and_timeout(tmp_path: Path) -> None:
+    ws = tmp_path / "ws_wait_err"
+    ws.mkdir()
+    remote_gpu.save_profile(ws, remote_gpu.RemoteProfile(host="h", port=22, user="root", remote_dir="/tmp/rf"))
+
+    oom_payload = {
+        "exists": True,
+        "state": "RUNNING",
+        "alive": True,
+        "exit_code": None,
+        "log_tail": "RuntimeError: CUDA out of memory.",
+    }
+
+    def oom_runner(profile: remote_gpu.RemoteProfile, remote_cmd: str, stdin_bytes: bytes | None, timeout: int):
+        return subprocess.CompletedProcess(args=["ssh"], returncode=0, stdout=json.dumps(oom_payload).encode(), stderr=b"")
+
+    parser = remote_gpu.build_parser()
+    res_oom = remote_gpu.cmd_wait(
+        parser.parse_args(["wait", "--workspace", str(ws), "--job-id", "j1", "--abort-on-anomaly"]),
+        runner=oom_runner,
+        sleep_fn=lambda _: None,
+    )
+    assert res_oom["status"] == "failed"
+    assert "CUDA_OOM" in res_oom["reason"]
+
+    now = {"t": 0.0}
+    ok_running = {"exists": True, "state": "RUNNING", "alive": True, "exit_code": None, "log_tail": "healthy"}
+    res_to = remote_gpu.cmd_wait(
+        parser.parse_args(["wait", "--workspace", str(ws), "--job-id", "j2", "--poll-sec", "10", "--timeout", "25"]),
+        runner=lambda p, c, s, t: subprocess.CompletedProcess(args=["ssh"], returncode=0, stdout=json.dumps(ok_running).encode(), stderr=b""),
+        sleep_fn=lambda sec: now.__setitem__("t", now["t"] + sec),
+        clock_fn=lambda: now["t"],
+    )
+    assert res_to["status"] == "timeout"
+    assert res_to["exit_code"] == 124

@@ -140,3 +140,29 @@ def test_v04_paper_writing_phase_invariants() -> None:
         main_tex = (REPO_ROOT / "templates" / "latex" / venue / "main.tex").read_text(encoding="utf-8")
         assert "\\label{rf:body_end}" in main_tex, f"Missing rf:body_end marker in {venue}/main.tex"
 
+
+def test_v05_experiment_hardening_invariants() -> None:
+    agents = (REPO_ROOT / "AGENTS.md").read_text(encoding="utf-8")
+    pyproject = (REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8")
+    s5 = (REPO_ROOT / "skills/exp-stage5-pilot/SKILL.md").read_text(encoding="utf-8")
+    s6 = (REPO_ROOT / "skills/exp-stage6-design/SKILL.md").read_text(encoding="utf-8")
+    s7a = (REPO_ROOT / "skills/exp-stage7a-coding/SKILL.md").read_text(encoding="utf-8")
+    s7b = (REPO_ROOT / "skills/exp-stage7b-execution/SKILL.md").read_text(encoding="utf-8")
+
+    assert 'version = "0.5.0"' in pyproject
+    assert "remote_gpu.py wait" in agents and "四大标准阶段切点" in agents
+    assert (
+        "exp_dashboard.py" in s5
+        and "remote_gpu.py wait" in s5
+        and "Critical Reviewer Subagent" in s5
+        and "绝对禁止 Agent 自行设置任何 `schedule`" in s5
+    )
+    assert "Top-Venue" in s6 and "Canary Wave" in s6 and "120 分钟" in s6
+    assert "live_progress.json" in s7a and "run_matrix.py estimate" in s7a and "/compact" in s7a
+    assert (
+        "--canary" in s7b
+        and "--replot" in s7b
+        and "--strict-provenance" in s7b
+        and "--require-table-evidence" in s7b
+    )
+
