@@ -1,0 +1,61 @@
+\documentclass[11pt]{article}
+
+% Switch [preprint] to [review] for anonymous submission, or [final] for camera-ready.
+\usepackage[preprint]{acl}
+
+\usepackage{times}
+\usepackage{latexsym}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{microtype}
+\usepackage{amsmath,amssymb,amsfonts,amsthm}
+\usepackage{mathtools}
+\usepackage{graphicx}
+\usepackage{subcaption}
+\usepackage{booktabs}
+\usepackage{multirow}
+\usepackage{enumitem}
+\usepackage[capitalize,noabbrev]{cleveref}
+
+\graphicspath{{figures/}{../figures/}}
+
+\theoremstyle{plain}
+\newtheorem{theorem}{Theorem}[section]
+\newtheorem{proposition}[theorem]{Proposition}
+\newtheorem{lemma}[theorem]{Lemma}
+\newtheorem{corollary}[theorem]{Corollary}
+\theoremstyle{definition}
+\newtheorem{definition}[theorem]{Definition}
+\newtheorem{assumption}[theorem]{Assumption}
+\theoremstyle{remark}
+\newtheorem{remark}[theorem]{Remark}
+
+\title{Manuscript Title}
+
+\author{Anonymous Authors \\
+  Affiliation \\
+  \texttt{anon@example.com}
+}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+\input{sections/00_abstract}
+\end{abstract}
+
+\input{sections/01_intro}
+\input{sections/02_related_work}
+\input{sections/03_method}
+\input{sections/04_experiments}
+\input{sections/05_conclusion}
+\label{rf:body_end}
+
+% Note: acl.sty automatically invokes \bibliographystyle{acl_natbib}; do not repeat it here.
+\bibliography{references}
+
+% Uncomment if appendices are included:
+% \appendix
+% \input{sections/99_appendix}
+
+\end{document}

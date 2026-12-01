@@ -7,7 +7,7 @@
 </h3>
 
 <p align="center">
-  <a href="pyproject.toml"><img src="https://img.shields.io/badge/Version-v0.3.2-0ea5e9?style=flat-square" alt="Version 0.3.2"></a>
+  <a href="pyproject.toml"><img src="https://img.shields.io/badge/Version-v0.4.0-0ea5e9?style=flat-square" alt="Version 0.4.0"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-f59e0b?style=flat-square" alt="MIT License"></a>
   <a href="https://www.python.org/"><img src="https://img.shields.io/badge/Python-3.10%2B-3776AB?style=flat-square&logo=python&logoColor=white" alt="Python 3.10+"></a>
   <a href="pyproject.toml"><img src="https://img.shields.io/badge/Core_Deps-Zero_(Stdlib_Only)-10b981?style=flat-square" alt="Zero Core Dependencies"></a>
@@ -23,7 +23,7 @@
   <a href="#-at-a-glance">At a Glance</a> ·
   <a href="#-why-researchflow">Why ResearchFlow?</a> ·
   <a href="#️-architecture">Architecture</a> ·
-  <a href="#-the-8-stage-research-lifecycle">8-Stage Lifecycle</a> ·
+  <a href="#-the-11-stage-research-lifecycle">11-Stage Lifecycle</a> ·
   <a href="#️-system-comparison">Comparison</a> ·
   <a href="#-quick-start">Quick Start</a> ·
   <a href="#️-zero-dependency-cli-toolkit">CLI Toolkit</a>
@@ -43,21 +43,23 @@
 | **🧪 Compute-Gated `Gate 0` Pilot** | Confirms compute upfront (never silently taxing the local host) and runs a 1–3h $2\times 2$ falsification pilot (`05_pilot_report.md`) *before* full benchmark design. | Burning 100 GPU-hours on an empirically dead or over-complicated idea. |
 | **🛡️ 4D Preflight & Stateful Audit Lock** | 3-slice vertical coding (tracer-bullet first), 4D hardware guards (`VRAM` + `CPU RAM` + `Disk` + `/tmp tmpfs`), fail-first minimal-repro debugging, and SHA-256 hash-bound `audit_lock.json` enforced by `run_matrix.py`. | Big-bang unverified codebases, 15-min debugging loops, post-audit silent code drift, and mid-run queue pollution. |
 | **📊 Zero-Token Live Kanban & Audit** | `exp_dashboard.py` serves a local real-time web Kanban over append-only `ledger.jsonl`, paired with **Inspect-Only** live run protection (`remote_gpu.py push` live-job lock) and `audit_exp.py` provenance checks. | Context-exploding `schedule` polling loops, unauthorized mid-run overwrites/kills, and hardcoded plot numbers. |
+| **📝 Style-Locked LaTeX & Bib Audit** | Subagent-profiled peer `.tex` writing conventions, 100% API-resolved `.bib` (`bib_tool.py` anti-chimeric & claim-entailment audit), SHA-256 style-locked conference templates (`audit_paper.py`), `% @evidence` tables, `pdftoppm` visual page audit, and seamless [Sivia](https://github.com/exsinger-hub/Sivia) overview diagram workflow. | Hallucinated/chimeric citations, lossy Markdown-to-LaTeX mangling, desk-reject `\vspace{-...}` hacks, overclaiming, and blind PDF overflows. |
 
 ---
 
 ## 🔥 Recent Releases
 
+- **`v0.4.0` — Peer-Profiled Paper Synthesis, Anti-Chimeric `.bib` Verification & Visual LaTeX Audit (`Stages 8 → 10`)**: Added [`bib_tool.py`](scripts/bib_tool.py) (zero-LLM-memorization BibTeX resolution across CrossRef/S2/OpenAlex/arXiv, automatic preprint-to-venue upgrades, non-short-circuiting 3D chimeric-citation detection, and citing-sentence ↔ verified-abstract extraction), [`audit_paper.py`](scripts/audit_paper.py) (SHA-256 `.sty/.cls/.bst` tamper locks, anti-desk-reject layout checks, `% @evidence` `mean ± std` table verification, 4-step MiKTeX/TeX Live compilation, exact `rf:body_end` page-budget enforcement, and `pdftoppm` page rasterization), 6 built-in official venue templates (`neurips`, `iclr`, `icml`, `cvpr`, `acl`, `arxiv` + custom template support), and recommended integration with [Sivia](https://github.com/exsinger-hub/Sivia) for editable method overview figures.
 - **`v0.3.2` — Vertical-Slice Coding, Fail-First Debugging & Stateful Audit Locks**: Enforced 3-slice tracer-bullet coding order, fail-first minimal-repro debugging with 3-strike soft escalation, hash-bound `audit_lock.json` (`run_matrix.py lock` + blast-radius classification + mid-queue mutation guard), and automatic live-job overwrite protection on `remote_gpu.py push`.
 - **`v0.3.1` — Battle-Hardened Experimentation & Live Kanban**: Added `Experiment Setup Auditor Subagent` (`stage6_exp_conventions.md`), `remote_gpu.py exec` quote-free runner & `/tmp` `tmpfs` isolation, modular plugin coding rules, reordered final-lock `Code-to-Claim` audit, **Inspect-Only** live run protection, optional on-demand runtime budgeting, and the zero-token live web dashboard [`exp_dashboard.py`](scripts/exp_dashboard.py).
-- **`v0.3.0` — Full Experimentation Loop (Stages 5 → 7B)**: Added compute-gated `Gate 0` pilots, *Log Once, Slice Many* experiment/figure planning (`figure_plan.md`), conditional-equivalent hardware adaptation, multi-GPU queue runner [`run_matrix.py`](scripts/run_matrix.py), and post-run verifier [`audit_exp.py`](scripts/audit_exp.py).
+- **`v0.3.0` — Full Experimentation Loop (`Stages 5 → 7B`)**: Added compute-gated `Gate 0` pilots, *Log Once, Slice Many* experiment/figure planning (`figure_plan.md`), conditional-equivalent hardware adaptation, multi-GPU queue runner [`run_matrix.py`](scripts/run_matrix.py), and post-run verifier [`audit_exp.py`](scripts/audit_exp.py).
 - **`v0.2.0` — Ideation Hardening**: Added 3-tier citation balancing, `--scan-bib` 2-hop co-citation radar, `--arxiv-recent`, `--before-date` backtesting cutoffs, Occam anti-accretion caps, and coupled state-machine falsification reviews.
 
 ---
 
 ## 🤔 Why ResearchFlow?
 
-Most open-source "autonomous research" pipelines promise *"One Command → One Full Paper."* When tested on real frontier ML topics, they break down in two predictable places:
+Most open-source "autonomous research" pipelines promise *"One Command → One Full Paper."* When tested on real frontier ML topics, they break down in three predictable places:
 
 ### 1. Where Autonomous Pipelines Fail in **Ideation**
 - **Shooting Before Drawing the Target**: Inventing a *"Novel Angle"* and *"Expected +8% Gain"* at Stage 1 before reading a single real paper.
@@ -69,8 +71,13 @@ Most open-source "autonomous research" pipelines promise *"One Command → One F
 - **Silent Scientific Invalidation on OOM**: Halving `batch_size` on `CUDA OOM` without scaling `grad_accum_steps` or checking `optimizer.step()` / subspace-hook boundaries—changing optimization dynamics behind the researcher's back.
 - **1,600-Line Monolithic God-Scripts & Early-Audit Drift**: Packing 15 baselines into one `if/elif` script where fixing memory for Baseline A breaks OOM recovery for Baseline B, after code review already finished.
 
+### 3. Where Autonomous Pipelines Fail in **Paper Writing**
+- **Lossy Markdown-to-LaTeX Regex Converters & Whole-File Rewrites**: Writing prose in Markdown breaks `\citet/\citep` grammar, multi-row `booktabs` tables, and two-column floats; rewriting the entire `.tex` file on every review pass drops formulas and shrinks length.
+- **Chimeric Citations & Unchecked Claim Inflation**: LLMs graft real author names onto fabricated titles or cite real papers for claims they never made, while reward-hacked reviewers score prose without checking raw experiment outputs.
+- **Blind Compilation & Desk-Reject Formatting Hacks**: Inspecting `.tex` text instead of rendered PDF pages misses overflowing wide tables, tiny axis labels, and illegal `\vspace{-...}` margin-squeezing hacks.
+
 > **Our Core Principle — Engineering Autonomy vs. Scientific Authority:**
-> The **Agent** has full engineering autonomy to sync SSH environments, profile bottlenecks, recover from crashes, and render deterministic vector plots—but **zero unauthorized authority** to run heavy workloads on your local machine, alter scientific claims, tune on test splits, silently drop failed seeds, or kill/modify a live experiment without your explicit approval.
+> The **Agent** has full engineering autonomy to sync SSH environments, profile bottlenecks, recover from crashes, render deterministic vector plots, and typeset LaTeX—but **zero unauthorized authority** to run heavy workloads on your local machine, alter scientific claims, fabricate `.bib` entries, mutate official `.sty` files, silently drop failed seeds, or kill/modify a live experiment without your explicit approval.
 
 ---
 
@@ -78,34 +85,34 @@ Most open-source "autonomous research" pipelines promise *"One Command → One F
 
 ```mermaid
 flowchart TB
-    Human["👤 Human Researcher<br/>Scope & Idea Challenges · Compute Negotiation · Method & Boundary Decisions"]
-    Host["🧠 Host Coding Agent (Claude Code / Codex / Antigravity)<br/>JIT Line-Range Reasoning · Modular Plugin Coding · State Transitions"]
+    Human["👤 Human Researcher<br/>Scope & Idea Challenges · Compute Negotiation · Outline Sign-Off & Final Polish"]
+    Host["🧠 Host Coding Agent (Claude Code / Codex / Antigravity)<br/>JIT Line-Range Reasoning · Modular Plugin Coding · Unified-Context LaTeX Drafting"]
     Kanban["📊 Local Live Kanban (exp_dashboard.py)<br/>http://127.0.0.1:8765 · Zero Agent Tokens"]
 
     subgraph Protocol["📜 Stage-Scoped Protocol & Skills"]
-        Const["AGENTS.md / CLAUDE.md<br/>4-Way Evidence · Anti-Accretion · Inspect-Only Live Rule"]
-        P1["Phase I: Ideation<br/>idea-stage1 .. idea-stage4"]
-        P2["Phase II: Experimentation<br/>exp-stage5 · stage6 · stage7a · stage7b"]
+        Const["AGENTS.md / CLAUDE.md<br/>4-Way Evidence · Anti-Accretion · Inspect-Only · Style-Lock Rules"]
+        P1["Phase I: Ideation (Stage 1–4)<br/>idea-stage1 .. idea-stage4"]
+        P2["Phase II: Experimentation (Stage 5–7B)<br/>exp-stage5 · stage6 · stage7a · stage7b"]
+        P3["Phase III: Paper Synthesis (Stage 8–10)<br/>paper-stage8 · stage9 · stage10"]
     end
 
     subgraph Subagents["🛡️ Disposable Context-Isolated Subagents"]
-        Sub1["Survey & 4-Angle Search Subagents"]
-        Sub2["L1–L3 Paper & Repo Reader Subagents"]
-        Sub3["Blind Critical Reviewer (Stage 4)"]
-        Sub4["Experiment Setup Auditor (Stage 6)"]
-        Sub5["Final-Lock Code-to-Claim Auditor (Stage 7A)"]
+        Sub1["Survey, 4-Angle Search & L1–L3 Reader Subagents"]
+        Sub2["Blind Critical Reviewer (Stage 4)"]
+        Sub3["Experiment Setup & Code-to-Claim Auditors (Stage 6 & 7A)"]
+        Sub4["Venue Writing Profiler & Claim/Citation Auditors (Stage 8 & 10)"]
     end
 
     subgraph Tools["⚙️ Zero-Dependency Python Stdlib CLIs (scripts/)"]
         T1["cite_graph.py · fetch_paper.py"]
-        T2["remote_gpu.py (init/probe/exec/push/launch/status)"]
-        T3["run_matrix.py · exp_dashboard.py · audit_exp.py"]
+        T2["remote_gpu.py · run_matrix.py · exp_dashboard.py · audit_exp.py"]
+        T3["bib_tool.py · audit_paper.py"]
     end
 
     subgraph Disk["💾 Auditable Workspace State (workspaces/&lt;project&gt;/)"]
         D1["01_scope.md → 02_paper_map.md → 03_idea_discussion.md → 04_handoff.md"]
-        D2["05_pilot_report.md → 06_exp_plan.md → figures/figure_plan.md → 07_exp_results.md"]
-        D3["papers/&lt;slug&gt;/ (source/ · repo/ · index.md · notes.md) &amp; results/ledger.jsonl"]
+        D2["05_pilot_report.md → 06_exp_plan.md → 07_exp_results.md &amp; results/ledger.jsonl"]
+        D3["08_paper_outline.md → paper/ (sections/*.tex · references.bib · main.pdf) → 09_paper_audit.md"]
     end
 
     Human <--> Host
@@ -121,7 +128,7 @@ flowchart TB
 
 ---
 
-## 🔬 The 8-Stage Research Lifecycle
+## 🔬 The 11-Stage Research Lifecycle
 
 Each stage loads **only one active `SKILL.md`** and persists clean state files to `workspaces/<project>/`, letting you run `/compact` or open a fresh chat window between phases with zero context degradation.
 
@@ -143,17 +150,29 @@ Each stage loads **only one active `SKILL.md`** and persists clean state files t
 | **Stage 7A**<br/>Vertical Slice & Lock | [`exp-stage7a-coding`](skills/exp-stage7a-coding/SKILL.md) | 3-slice tracer-bullet coding (`methods/*.py`) + fail-first debugging protocol; 4D guards (`VRAM` / `CPU RAM` / `Disk` / `/tmp tmpfs` / baseline latency); Gate 1 (`test_claims.py`) → Gate 2 (single-load all-branch smoke via `remote_gpu.py exec`) → **Gate 3 (blind audit + `run_matrix.py lock` → `audit_lock.json`)**. | `experiments/*`<br/>`audit_lock.json`<br/>`stage7a_code_audit.md` |
 | **Stage 7B**<br/>Execution & Audit | [`exp-stage7b-execution`](skills/exp-stage7b-execution/SKILL.md) | Hash-verified multi-GPU queue (`run_matrix.py --require-audit-lock`) + blast-radius incremental re-locking; live-push overwrite guard; **zero-token live Kanban (`exp_dashboard.py`)**; **Inspect-Only** live rule; vector `.pdf/.png` plotting + `audit_exp.py` gate. | `07_exp_results.md`<br/>`figures/*.pdf` |
 
+### Phase III — Peer-Profiled Outline, Style-Locked LaTeX & Visual Paper Audit (`Stages 8 → 10`)
+
+| Stage | Skill | Core Mechanism & Human Touchpoints (`⏸️`) | Output Artifact |
+| :--- | :--- | :--- | :--- |
+| **Stage 8**<br/>Style Profile & Outline | [`paper-stage8-outline`](skills/paper-stage8-outline/SKILL.md) | Spawns `Writing Conventions Subagent` to dissect 3–5 peer top-venue `.tex` sources (`stage8_writing_conventions.md`); resolves 100% API-verified `references.bib` + `bib_provenance.json` via `bib_tool.py` (with preprint-to-venue upgrades); enforces strict pre-writing Claim-Evidence grounding & unified notation in `08_paper_outline.md`. `⏸️` **Signs off narrative & venue**. | `08_paper_outline.md`<br/>`paper/references.bib`<br/>`stage8_writing_conventions.md` |
+| **Stage 9**<br/>Modular LaTeX Draft | [`paper-stage9-drafting`](skills/paper-stage9-drafting/SKILL.md) | Initializes built-in (`neurips`/`iclr`/`icml`/`cvpr`/`acl`/`arxiv`) or `custom` template with SHA-256 `.template_lock.json` & anti-desk-reject `AGENTS.md`; builds `% @evidence`-bound `tables/*.tex`; drafts modular `sections/*.tex` in a unified shared context; passes 4-step `pdflatex + bibtex` compilation. | `paper/main.pdf` (v1)<br/>`paper/sections/*.tex`<br/>`paper/tables/*.tex` |
+| **Stage 10**<br/>Visual & Blind Polish | [`paper-stage10-polish`](skills/paper-stage10-polish/SKILL.md) | `⏸️` *(Recommended)* Feeds draft `paper/main.pdf` to external **[Sivia](https://github.com/exsinger-hub/Sivia)** skill for editable `.pptx/.drawio` + high-res method overview figures; runs `bib_tool.py verify --extract-claims` (anti-chimeric check); spawns `Claim, Citation & Peer-Review Blind Auditor`; executes localized edits + `pdftoppm` page-by-page multimodal visual layout inspection. | `paper/main.pdf` (final)<br/>`09_paper_audit.md`<br/>`stage10_paper_review.md` |
+
+> 🎨 **Recommended Companion Skill for Method Overview Figures (Figure 1)**:
+> For publication-grade architecture and mechanism illustrations, we strongly recommend pairing ResearchFlow Stage 10 with **[Sivia (`exsinger-hub/Sivia`)](https://github.com/exsinger-hub/Sivia)**—feed your compiled Stage 9 `paper/main.pdf` into Sivia to generate source-grounded visual drafts and editable PowerPoint (`.pptx`) / `draw.io` figures, then drop the exported PDF/PNG back into `paper/figures/` before the final layout audit.
+
 ---
 
 ## ⚖️ System Comparison
 
 | Dimension | AutoResearchClaw | autoresearch (Karpathy) | Agentic Scientist (v3) | AgentLaboratory | AI-Researcher | **ResearchFlow** |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| **Runtime Architecture** | 23-stage custom pipeline (~71k LOC) | Host coding agent + `program.md` | Headless agents in Docker + `SKILL.md` | Custom multi-role Python loop | Custom Docker agent framework | **Host coding agent + Workspace Protocol (~4k LOC)** |
+| **Runtime Architecture** | 23-stage custom pipeline (~71k LOC) | Host coding agent + `program.md` | Headless agents in Docker + `SKILL.md` | Custom multi-role Python loop | Custom Docker agent framework | **Host coding agent + Workspace Protocol (~5k LOC)** |
 | **Literature & Source Fidelity** | 800-char truncated abstract cards | None (pure optimization loop) | Post-hoc citation fetch during writeup | 5-paper arXiv summary loop | Seed papers + paged `.tex` viewer | **3-tier graph + `.bib` radar + untouched `.tex` & `repo/` (`L0–L3`)** |
 | **Experiment Design Grounding** | Hardcoded hardware prompt + `<=8` cond cap | Human pre-authors `prepare.py` | Human/task pre-authors `task.md` | Free-form dialogue | Single-model engineering plan | **Subagent-audited peer conventions + *Log Once, Slice Many* + `figure_plan.md`** |
 | **Baseline & Hardware Fairness** | Rewrites baselines; halves `bs` on OOM without `grad_accum` | Run 0 unmodified `train.py`; `TOTAL_BS` invariant | Sealed RPC evaluator + matched method deadlines | Loose single script; LLM vibe-scores stdout | Bans direct repo imports; 2-epoch dev check | **Official `repo/` surgery + 3-tier params + verified conditional equivalence** |
 | **Live Monitoring & Post-Run Audit** | Blocking foreground SSH; regex float check | `> run.log` + `grep`; `git reset` | GPU UUID leases + `.prov.json` `@evidence` | Captures stdout only (`stderr` lost) | Static LLM `Judge Agent` | **Detached SSH + zero-token Web Kanban + append-only `ledger.jsonl` + `audit_exp.py`** |
+| **Paper & Citation Fidelity** | Markdown→LaTeX regex; fake `.tex` "PDF review"; short-circuited `.bib` check | None (stops at `results.tsv`) | Heavy Docker `draw.io` + 4-layer read-only claim audit (>20k LOC) | No `.bib`; 1-pass `pdflatex`; reward-hacked edits | Static style templates; LLM-memorized `@article` | **Peer `.tex` profiling + `bib_tool.py` anti-chimeric/entailment check + style-locked `.tex` + `pdftoppm` visual audit + `Sivia` hook** |
 
 ---
 
@@ -171,7 +190,7 @@ cd ResearchFlow
 pip install -e ".[pdf,dev]"
 ```
 
-*(Optional)* Configure academic API keys for higher rate limits:
+*(Optional)* Configure academic API keys for higher rate limits, and install a local TeX distribution (TeX Live or MiKTeX + `pdftoppm`) for Stage 9–10 PDF compilation & visual layout checks:
 ```bash
 export S2_API_KEY="your_semantic_scholar_key"   # Auto-falls back to OpenAlex on HTTP 429
 export OPENALEX_EMAIL="you@university.edu"      # Joins OpenAlex polite pool
@@ -193,10 +212,11 @@ Starting from O-LoRA (arXiv:2310.14152) and InfLoRA (arXiv:2404.00228), initiali
 and jump directly into Stage 2 4-angle deep search and L1–L3 paper mapping.
 ```
 
-#### Transitioning into Pilot, Design & Execution (`Stage 5 → 7B`)
-> **Context Hygiene Tip**: Open a fresh chat window (or run `/compact`) when transitioning from Stage 4 (`04_handoff.md`) into Stage 5/6, and again before Stage 7A coding!
+#### Transitioning into Pilot, Execution & Paper Synthesis (`Stage 5 → 10`)
+> **Context Hygiene Tip**: Open a fresh chat window (or run `/compact`) at major phase boundaries (`04_handoff.md` → Stage 5/6, `exp_manifest.json` → Stage 7A, `07_exp_results.md` → Stage 8, and `08_paper_outline.md` → Stage 9)!
 ```text
-Read workspaces/ortho_cl/04_handoff.md and follow ResearchFlow Stage 5 to prepare the Gate 0 pilot.
+Read workspaces/ortho_cl/07_exp_results.md and follow ResearchFlow Stage 8 to profile peer writing conventions,
+build the verified bibliography, and draft 08_paper_outline.md targeting ICML.
 ```
 
 ---
@@ -215,19 +235,28 @@ python scripts/cite_graph.py --arxiv-recent "continual learning lora" --days 30
 python scripts/fetch_paper.py --arxiv 2404.00228 --workspace workspaces/demo --slug 2024_inflora \
   --repo https://github.com/liangyanshuo/InfLoRA --role "Direct Baseline"
 
-# 3. Remote GPU Management: zero-escape SSH key bootstrap, 4D hardware/tmpfs probe, stdin exec, tar sync
+# 3. Remote GPU Management & Audited Multi-GPU Execution
 python scripts/remote_gpu.py init --workspace workspaces/demo --ssh "ssh -p 51263 root@gpu.host" --password-env RF_PW
 python scripts/remote_gpu.py probe --workspace workspaces/demo
-python scripts/remote_gpu.py exec --workspace workspaces/demo --script experiments/quick_smoke.py --gpu 0
 python scripts/run_matrix.py lock --manifest workspaces/demo/experiments/exp_manifest.json --audit-report search_logs/stage7a_code_audit.md
-python scripts/remote_gpu.py push --workspace workspaces/demo --src experiments
 python scripts/remote_gpu.py launch --workspace workspaces/demo --job-id main_exp --workdir experiments \
   --cmd "python run_matrix.py run --manifest exp_manifest.json --ledger results/ledger.jsonl --require-audit-lock --gpus 0,1"
 
-# 4. Zero-Token Live Web Kanban (http://127.0.0.1:8765) & Post-Run Provenance Auditor
+# 4. Zero-Token Live Web Kanban (http://127.0.0.1:8765) & Experiment Provenance Auditor
 python scripts/exp_dashboard.py --workspace workspaces/demo --job-id main_exp --port 8765
 python scripts/audit_exp.py --manifest workspaces/demo/experiments/exp_manifest.json \
   --ledger workspaces/demo/experiments/results/ledger.jsonl --results-md workspaces/demo/07_exp_results.md
+
+# 5. Authentic Bibliography Builder (Preprint-to-Venue Upgrade & Anti-Chimeric Verifier)
+python scripts/bib_tool.py import-workspace --workspace workspaces/demo
+python scripts/bib_tool.py add --bib workspaces/demo/paper/references.bib --id "arXiv:2106.09685"
+python scripts/bib_tool.py verify --bib workspaces/demo/paper/references.bib \
+  --tex-dir workspaces/demo/paper --extract-claims workspaces/demo/search_logs/citation_claims_extract.md
+
+# 6. Style-Locked Conference Template Initializer & 6-Gate Paper Compilation Auditor
+python scripts/audit_paper.py init-template --workspace workspaces/demo --venue icml
+python scripts/audit_paper.py audit --paper-dir workspaces/demo/paper --workspace workspaces/demo \
+  --render-pages --dpi 150 --out workspaces/demo/09_paper_audit.md
 ```
 
 <details>
@@ -242,29 +271,29 @@ workspaces/ortho_cl/
 ├── 05_pilot_report.md                  # Gate 0 empirical verdict (GO / SIMPLIFY / PIVOT) & ms/step baseline
 ├── 06_exp_plan.md                      # Plain-language guide, Execution Runs vs. Derived Views, 3-tier fairness
 ├── 07_exp_results.md                   # Audited results with <!-- @evidence:... --> provenance tags
+├── 08_paper_outline.md                 # Pre-verified Claim-Evidence map, unified notation & paragraph outline
+├── 09_paper_audit.md                   # Final BibTeX, % @evidence, style-lock & visual PDF audit summary
 ├── figures/
 │   ├── figure_plan.md                  # Dual-track chart specification & JSON field bindings
-│   └── fig_e1.pdf / fig_e1.png         # Deterministically rendered vector & raster data plots
+│   └── fig_e1.pdf / fig1_overview.pptx # Vector data plots & editable Sivia overview diagram assets
 ├── experiments/
 │   ├── exp_manifest.json               # Locked condition queue & evaluator SHA-256
 │   ├── audit_lock.json                 # Stateful SHA-256 lock over audited runtime .py modules
-│   ├── eval_harness.py                 # Read-only split & metric evaluator
-│   ├── runner.py                       # Shared conditional-equivalent loop & OOM backoff
-│   ├── methods/                        # Isolated per-baseline & proposed plugin modules
-│   ├── plots/                          # Zero-hardcoding matplotlib table & figure builders
-│   ├── tests/test_claims.py            # Mechanism triggers, real-schema checks & mock-OOM tests
+│   ├── eval_harness.py · runner.py     # Read-only evaluator & conditional-equivalent training loop
+│   ├── methods/ · plots/ · tests/      # Modular method plugins, zero-hardcode plots & claim tests
 │   └── results/ledger.jsonl            # Append-only run ledger with commit & invalidation history
+├── paper/
+│   ├── AGENTS.md · .template_lock.json # Anti-desk-reject rules & official .sty/.cls/.bst SHA-256 hashes
+│   ├── main.tex · main.pdf             # Modular conference entry point & compiled manuscript
+│   ├── sections/ · tables/ · figures/  # Coherent section .tex files & % @evidence booktabs tables
+│   ├── references.bib · bib_provenance.json # 100% API-verified BibTeX & abstract provenance ledger
+│   └── page_previews/page-*.png        # 150-DPI rendered pages for multimodal layout inspection
 ├── search_logs/
-│   ├── stage2_search_audit.md          # 4-angle queries + Borderline Excluded near-miss table
-│   ├── critical_review.md              # Stage 4 blind falsification report
-│   ├── stage6_exp_conventions.md       # Subagent-verified peer dataset/GPU/protocol dossier
-│   └── stage7a_code_audit.md           # Final-lock Code-to-Claim blind audit report
+│   ├── stage2_search_audit.md · critical_review.md
+│   ├── stage6_exp_conventions.md · stage7a_code_audit.md
+│   └── stage8_writing_conventions.md · citation_claims_extract.md · stage10_paper_review.md
 └── papers/
-    └── 2024_inflora/
-        ├── source/                     # Untouched arXiv .tex, macros.tex, appendix
-        ├── repo/                       # Commit-pinned official GitHub repository
-        ├── index.md                    # Exact file:Lstart-Lend navigation map
-        └── notes.md                    # 4-way epistemic reading dossier (L1–L3)
+    └── 2024_inflora/                   # Untouched arXiv .tex source/, official repo/, index.md & notes.md
 ```
 
 </details>
@@ -276,7 +305,8 @@ workspaces/ortho_cl/
 - [x] **Phase I — Evidence-Grounded Ideation & Literature Mapping (`v0.1`–`v0.2`)**
 - [x] **Phase II — Pilot Falsification & Subfield-Audited Experiment Design (`v0.3`)**
 - [x] **Phase III — 4D-Guarded Vertical-Slice Execution, Stateful Audit Locks & Live Kanban (`v0.3.2`)**
-- [ ] **Phase IV — Scientific Synthesis, Architecture Diagrams & Evidence-Bound Paper Writing (`v0.4`)**
+- [x] **Phase IV — Peer-Profiled Paper Synthesis, Anti-Chimeric `.bib` Verification & Visual LaTeX Audit (`v0.4.0`)**
+- [ ] **Phase V — Cross-Domain End-to-End Benchmarking, Ideation Speedup & System Evaluation**
 
 ---
 
@@ -290,6 +320,6 @@ pytest -v
 
 ## 📜 Acknowledgements & License
 
-Informed by source-level analysis and real-world benchmarking alongside [AutoResearchClaw](https://github.com/aiming-lab/AutoResearchClaw), [autoresearch](https://github.com/karpathy/autoresearch), [The Agentic Scientist (AI-Scientist-v3)](https://github.com/SakanaAI/AI-Scientist-v3), [AgentLaboratory](https://github.com/SamuelSchmidgall/AgentLaboratory), and [AI-Researcher](https://github.com/HKUDS/AI-Researcher).
+Informed by source-level analysis and real-world benchmarking alongside [AutoResearchClaw](https://github.com/aiming-lab/AutoResearchClaw), [autoresearch](https://github.com/karpathy/autoresearch), [The Agentic Scientist (AI-Scientist-v3)](https://github.com/SakanaAI/AI-Scientist-v3), [AgentLaboratory](https://github.com/SamuelSchmidgall/AgentLaboratory), and [AI-Researcher](https://github.com/HKUDS/AI-Researcher), with recommended method-diagram integration via [Sivia](https://github.com/exsinger-hub/Sivia).
 
 Released under the [MIT License](LICENSE).

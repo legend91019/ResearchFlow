@@ -75,8 +75,8 @@
    - 若需要同时深度横向比对 3 个以上代码仓库的实现细节，派生临时阅读子智能体输出带行号引用的专项对比文件供主窗口读取。
 
 3. **阶段交接清窗与防压缩失忆（Anti-Compaction Hygiene）**
-   - 每个课题独立存放在 `workspaces/<project_slug>/` 下，通过状态文档接力：`01_scope.md` → `02_paper_map.md` → `03_idea_discussion.md` → `04_handoff.md` → `05_pilot_report.md` → `06_exp_plan.md` → `07_exp_results.md`。
-   - **严防单窗口跨全流程触发多次上下文压缩（Compaction）导致失忆瞎猜**：禁止在同一会话窗口硬跑上千步贯通全部阶段，也禁止用高频短间隔定时器（`schedule`）反复轮询实验进度（实验监控统一交由零 Token 消耗的确定性看板 `scripts/exp_dashboard.py`）。每完成一个关键阶段（尤其是 Stage 4 定稿后、Stage 6 锁定实验计划后），先同步落盘全部状态，主动建议用户执行 `/compact` 或开启新会话窗口继续下一阶段。
+   - 每个课题独立存放在 `workspaces/<project_slug>/` 下，通过状态文档接力：`01_scope.md` → `02_paper_map.md` → `03_idea_discussion.md` → `04_handoff.md` → `05_pilot_report.md` → `06_exp_plan.md` → `07_exp_results.md` → `08_paper_outline.md` → `09_paper_audit.md`（及 `paper/main.pdf`）。
+   - **严防单窗口跨全流程触发多次上下文压缩（Compaction）导致失忆瞎猜**：禁止在同一会话窗口硬跑上千步贯通全部阶段，也禁止用高频短间隔定时器（`schedule`）反复轮询实验进度（实验监控统一交由零 Token 消耗的确定性看板 `scripts/exp_dashboard.py`）。每完成一个关键阶段（尤其是 Stage 4 定稿后、Stage 6 锁定实验计划后、Stage 8 锁定论文大纲后），先同步落盘全部状态，主动建议用户执行 `/compact` 或开启新会话窗口继续下一阶段。
 
 ---
 
@@ -107,3 +107,14 @@
 8. **阶段 7B — 多卡断点执行、零 Token 实时看板与实验保真审计**（代码通过终锁盲审，挂起队列、启动本地实时看板 `exp_dashboard.py`、严守只读诊断红线、生成确定性图表并运行 `audit_exp.py` 产出 `07_exp_results.md` 时）
    - 读取：`skills/exp-stage7b-execution/SKILL.md`
    - 配套确定性工具：`python scripts/remote_gpu.py`、`python scripts/run_matrix.py`、`python scripts/exp_dashboard.py`、`python scripts/audit_exp.py`
+
+### 第三板块：学术论文撰写、真伪核验与视觉精排（Stage 8–10）
+9. **阶段 8 — 同方向顶会写法画像、真实 `.bib` 锁库与深度大纲对齐**（已有 `07_exp_results.md`，派生子智能体解剖同方向顶会 `.tex` 写法、调用 `bib_tool.py` 拉取真实 `.bib` 文献库、完成前置严格事实审查产出 `08_paper_outline.md` 并与用户对齐时）
+   - 读取：`skills/paper-stage8-outline/SKILL.md`
+   - 配套确定性工具：`python scripts/bib_tool.py`（`import-workspace`、`add` 真实元数据与预印本转正入库，严禁 LLM 手敲 BibTeX）
+10. **阶段 9 — 模板保护初始化、统一上下文模块化 `.tex` 撰写与初稿编译**（`08_paper_outline.md` 已拍板，拷贝并锁定会议样式 `templates/latex/`、构建 `% @evidence` 三线表、在共享统一上下文中连贯撰写 `paper/sections/*.tex` 并编译首版完整 `paper/main.pdf` 时）
+    - 读取：`skills/paper-stage9-drafting/SKILL.md`
+    - 配套确定性工具：`python scripts/audit_paper.py`（`init-template` 样式哈希锁、`audit` 六门禁与四步编译自检）
+11. **阶段 10 — 架构图回填、引用/事实双盲审、PDF 视觉巡检与定稿交付**（首版 `paper/main.pdf` 已就绪，可选导入外部 `Sivia` 制作方法架构图回填、执行多库防缝合怪 `.bib` 核验与 Claim-Citation 句子盲审、利用 `pdftoppm` 逐页视觉巡检并交付最终论文时）
+    - 读取：`skills/paper-stage10-polish/SKILL.md`
+    - 配套确定性工具：`python scripts/bib_tool.py verify`、`python scripts/audit_paper.py audit --render-pages`

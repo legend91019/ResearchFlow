@@ -20,6 +20,8 @@ def test_required_protocol_files_exist() -> None:
         "scripts/run_matrix.py",
         "scripts/exp_dashboard.py",
         "scripts/audit_exp.py",
+        "scripts/bib_tool.py",
+        "scripts/audit_paper.py",
         "templates/01_scope.md",
         "templates/02_paper_map.md",
         "templates/03_idea_discussion.md",
@@ -27,9 +29,18 @@ def test_required_protocol_files_exist() -> None:
         "templates/05_pilot_report.md",
         "templates/06_exp_plan.md",
         "templates/07_exp_results.md",
+        "templates/08_paper_outline.md",
+        "templates/09_paper_audit.md",
         "templates/figure_plan.md",
         "templates/paper_note.md",
         "templates/search_audit.md",
+        "templates/latex/AGENTS.md",
+        "templates/latex/arxiv/main.tex",
+        "templates/latex/neurips/main.tex",
+        "templates/latex/iclr/main.tex",
+        "templates/latex/icml/main.tex",
+        "templates/latex/cvpr/main.tex",
+        "templates/latex/acl/main.tex",
         "skills/idea-stage1-landscape/SKILL.md",
         "skills/idea-stage2-literature-map/SKILL.md",
         "skills/idea-stage3-ideation/SKILL.md",
@@ -38,6 +49,9 @@ def test_required_protocol_files_exist() -> None:
         "skills/exp-stage6-design/SKILL.md",
         "skills/exp-stage7a-coding/SKILL.md",
         "skills/exp-stage7b-execution/SKILL.md",
+        "skills/paper-stage8-outline/SKILL.md",
+        "skills/paper-stage9-drafting/SKILL.md",
+        "skills/paper-stage10-polish/SKILL.md",
     ]
     for rel in expected:
         path = REPO_ROOT / rel
@@ -47,7 +61,7 @@ def test_required_protocol_files_exist() -> None:
 def test_skills_have_valid_yaml_frontmatter() -> None:
     skills_dir = REPO_ROOT / "skills"
     skill_files = list(skills_dir.glob("*/SKILL.md"))
-    assert len(skill_files) == 8
+    assert len(skill_files) == 11
     for sf in skill_files:
         text = sf.read_text(encoding="utf-8")
         m = re.match(r"^---\n(.*?)\n---\n", text, re.S)
@@ -105,3 +119,24 @@ def test_v03_experiment_phase_invariants() -> None:
         and "audit_exp.py" in s7b
         and "invalidate" in s7b
     )
+
+
+def test_v04_paper_writing_phase_invariants() -> None:
+    agents = (REPO_ROOT / "AGENTS.md").read_text(encoding="utf-8")
+    pyproject = (REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8")
+    s8 = (REPO_ROOT / "skills/paper-stage8-outline/SKILL.md").read_text(encoding="utf-8")
+    s9 = (REPO_ROOT / "skills/paper-stage9-drafting/SKILL.md").read_text(encoding="utf-8")
+    s10 = (REPO_ROOT / "skills/paper-stage10-polish/SKILL.md").read_text(encoding="utf-8")
+    latex_agents = (REPO_ROOT / "templates/latex/AGENTS.md").read_text(encoding="utf-8")
+
+    assert "dependencies = []" in pyproject
+    assert "paper-stage8-outline" in agents and "paper-stage9-drafting" in agents and "paper-stage10-polish" in agents
+    assert "stage8_writing_conventions.md" in s8 and "bib_tool.py" in s8 and "08_paper_outline.md" in s8
+    assert "audit_paper.py init-template" in s9 and "@evidence:" in s9 and "rf:body_end" in s9
+    assert "Sivia" in s10 and "--extract-claims" in s10 and "--render-pages" in s10
+    assert "Desk-Reject" in latex_agents and "\\vspace{-" in latex_agents
+
+    for venue in ("arxiv", "neurips", "iclr", "icml", "cvpr", "acl"):
+        main_tex = (REPO_ROOT / "templates" / "latex" / venue / "main.tex").read_text(encoding="utf-8")
+        assert "\\label{rf:body_end}" in main_tex, f"Missing rf:body_end marker in {venue}/main.tex"
+

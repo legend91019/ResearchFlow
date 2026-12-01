@@ -1,7 +1,7 @@
 [project]
 name = "researchflow"
-version = "0.3.2"
-description = "Research Workspace Protocol: lightweight host-agent harness for evidence-grounded AI research ideation and experimentation."
+version = "0.4.0"
+description = "Research Workspace Protocol: lightweight host-agent harness for evidence-grounded AI research ideation, experimentation, and paper synthesis."
 readme = "README.md"
 license = { text = "MIT" }
 requires-python = ">=3.10"
