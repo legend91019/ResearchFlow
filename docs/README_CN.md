@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <a href="../pyproject.toml"><img src="https://img.shields.io/badge/Version-v0.6.0-0ea5e9?style=flat-square" alt="Version 0.6.0"></a>
+  <a href="../pyproject.toml"><img src="https://img.shields.io/badge/Version-v0.7.0-0ea5e9?style=flat-square" alt="Version 0.7.0"></a>
   <a href="../LICENSE"><img src="https://img.shields.io/badge/License-MIT-f59e0b?style=flat-square" alt="MIT License"></a>
   <a href="https://www.python.org/"><img src="https://img.shields.io/badge/Python-3.10%2B-3776AB?style=flat-square&logo=python&logoColor=white" alt="Python 3.10+"></a>
   <a href="../pyproject.toml"><img src="https://img.shields.io/badge/Core_Deps-零第三方依赖_(纯标准库)-10b981?style=flat-square" alt="Zero Core Dependencies"></a>
@@ -26,7 +26,7 @@
   <a href="#-核心亮点速览">核心亮点</a> ·
   <a href="#-为什么做-researchflow">为什么做 ResearchFlow？</a> ·
   <a href="#️-全栈协议架构">协议架构</a> ·
-  <a href="#-十一阶段科研全生命周期">十一阶段工作流</a> ·
+  <a href="#-十二阶段科研全生命周期">十二阶段工作流</a> ·
   <a href="#️-与现有开源系统的对比">系统对比</a> ·
   <a href="#-快速开始">快速开始</a> ·
   <a href="#️-零依赖命令行工具箱">命令行工具箱</a>
@@ -52,6 +52,7 @@
 
 ## 🔥 版本动态
 
+- **`v0.7.0` — 外部多源审稿轻量实证核查与分档论文修订（`Stage 11`）**：基于真实课题多源 AI 审稿与改稿实战，打通定稿后的迭代增强闭环（[`paper-stage11-revision`](../skills/paper-stage11-revision/SKILL.md)）：① **五源本地实证核查与四类归并表单（`10_revision_plan.md`）**：当用户将多渠道审稿意见汇总至 `external_reviews.md` 后，引导宿主 LLM 并行核对 `.tex`、被点名的那几页 `page-*.png`、真实实验代码 `experiments/*.py`、盘上现成未报 JSON 遥测数据及 `bib_provenance.json` + 外部竞品真伪检索，清晰剥离**多源共识靶点**、**单个模型精准抓出的隐蔽实锤（防被票数淹没）**、**越界索求（严守奥卡姆反缝合红线）**与**审稿 OCR/知识截断幻觉**，输出零算力/极低算力/冲高分三档路线图供用户一句话拍板；② **浮点等价优化免废账本与既有门禁复用**：明确纯工程提速（如步级权重缓存）经 2 步输出/梯度等价单测后可直接记入 `compatible_commits` 保留全部原精度账本，文稿修订强制跨章节同步口径并复用 `bib_tool.py` / `audit_paper.py` 门禁；③ **BibTeX 与 `cleveref` 细节防呆**：修复 `bib_tool.py` 重复入库时的缩略词多重花括号嵌套与机构作者冒号切裂（`Qwen :` → `{Qwen}`），在全部 6 套会议模板内置 `\AddToHook` `\crefalias`（根治 `\cref{prop:...}` 错印为 `Theorem`），并在 `audit_paper.py` 补充 `.bbl` 脏字与 Stage 11 内部词防泄露检查。
 - **`v0.6.0` — Idea 板块（`Stage 1 → 4`）耗时深度提速、耦合仿真算力一次性确认与两轮靶向增量复审**：在不牺牲文献召回率、`L2/L3` 原文代码深度与耦合证伪严谨性的前提下，精准铲除多轮实战剖析定位出的三大时间黑洞：① **Stage 4 前置耦合仿真确认与循环复用（`.compute_policy.json`）**：区分 `<=10s` 纯代数快检与 `>15s` 耦合状态机模拟，首次进入 Stage 4 时暂停请用户一次性确认是否运行及目标位置（`skip_heavy_sim` / `local_cpu` / `local_gpu` / `remote_gpu`），落盘 `.compute_policy.json` 供后续返修循环自动复用，并强制张量向量化与 `<=180s` 硬上限（彻底杜绝上千行纯 Python 慢循环卡死本机 CPU 一小时）；② **首轮全量盲审 vs. 次轮靶向增量与级联回归复审（最多 2 轮封顶）**：废除返修轮“从零重搜全网 + 重读 20 篇未改动论文”的教条，改为传入《变更与删减对照表（Delta Summary）》聚焦反打补丁核查、新增算子靶向查重与全链路耦合回归验算，将纯真实数据经验强弱疑问交由 Stage 5 `Gate 0` 真机裁决；③ **原生并发批处理 CLI 与 Stage 2 单通管线**：升级 [`fetch_paper.py`](../scripts/fetch_paper.py)（`--batch`、多 `--arxiv`、`--workers 4`、`--skip-existing`、`--before-date`）与 [`cite_graph.py`](../scripts/cite_graph.py)（多种子并发合图 + 多词并发 `--arxiv-recent` 自动去重），由单个 `Deep Search & Fetch Subagent` 一通完成检索、并发解包与 `--scan-bib` 补漏。
 - **`v0.5.1` — 论文撰写板块（`Stage 8 → 10`）主窗口上下文极致瘦身**：① [`bib_tool.py`](../scripts/bib_tool.py) 在入库时自动同步生成单行极简速查表 `paper/cite_keys.md`，排大纲与写正文免读数百行 `.bib` 源码；② Stage 9 收紧为仅常驻 4 份轻量核心文件（`08_paper_outline.md` + `07_exp_results.md` + `stage8_writing_conventions.md` + `cite_keys.md`），其余 `04/05/06` 与源码一律按需局部查阅（JIT），避免重复膨胀与早期废案命名污染；③ Stage 10 将 `page-*.png` 编译后逐页视觉版面巡检拆入一次性隔离 `Visual Layout Inspector Subagent` 输出精简文字诊断单，彻底实现主窗口零大图堆积。
 - **`v0.5.0` — 首种子金丝雀早筛、确定性卡时对账、独占心跳看板与四重防编造审计（`Stage 5 → 7B` 深度进化）**：基于长周期多基准端到端实战复盘全面升级实验板块：① Stage 5 升级为代表性验证集弹性单因子可归因对照 + **“最多 2 轮修正硬熔断 → 超限上报 Stage 4 `Critical Reviewer` 复审 Idea”** 防小切片过拟合机制；② Stage 6 建立**已录用顶会/顶刊最高权重优先**的双层文献核查规范，根治“预印本偏食症”；③ [`run_matrix.py`](../scripts/run_matrix.py) 新增 `--canary` 首种子横向早筛波次、`estimate` 确定性步级/留出集乘算估时器（拦截 `>25%` 预算超支与 `>120m` 粗粒度巨石包）及 `artifact_hashes` 产出文件 SHA-256 血统登记；④ [`remote_gpu.py wait`](../scripts/remote_gpu.py) 支持短任务本地 Python 零 Token 阻塞等待，并在 Stage 5 & 7B 全面禁止自挂 `schedule` 定时器盯梢；⑤ [`exp_dashboard.py`](../scripts/exp_dashboard.py) 实现 `SO_EXCLUSIVEADDRUSE` 课题独占端口自动分配、页面课题名高亮标识与 `live_progress.json` 子步骤实时心跳条；⑥ [`audit_exp.py`](../scripts/audit_exp.py) 升级四重防造假铁桶（无短路 AST 序列/字典硬编码拦截、账本数据血统校验、`--replot` 干净重绘核验与 `--require-table-evidence` 定量表格强制溯源）。
@@ -99,7 +100,7 @@ flowchart TB
         Const["AGENTS.md / CLAUDE.md<br/>证据四分法 · 奥卡姆剃刀 · 在线实验只读红线 · 样式防篡改锁"]
         P1["第一板块：Idea 构思 (Stage 1–4)<br/>idea-stage1 .. idea-stage4"]
         P2["第二板块：实验闭环 (Stage 5–7B)<br/>exp-stage5 · stage6 · stage7a · stage7b"]
-        P3["第三板块：论文撰写与精排 (Stage 8–10)<br/>paper-stage8 · stage9 · stage10"]
+        P3["第三板块：论文撰写、精排与外审修订 (Stage 8–11)<br/>paper-stage8 · stage9 · stage10 · stage11"]
     end
 
     subgraph Subagents["🛡️ 上下文隔离任务子智能体 (用完即焚)"]
@@ -118,7 +119,7 @@ flowchart TB
     subgraph Disk["💾 可追溯磁盘知识、实验与手稿资产 (workspaces/&lt;project&gt;/)"]
         D1["01_scope.md → 02_paper_map.md → 03_idea_discussion.md → 04_handoff.md"]
         D2["05_pilot_report.md → 06_exp_plan.md → 07_exp_results.md &amp; results/ledger.jsonl"]
-        D3["08_paper_outline.md → paper/ (sections/*.tex · references.bib · main.pdf) → 09_paper_audit.md"]
+        D3["08_paper_outline.md → paper/ (sections/*.tex · references.bib · main.pdf) → 09_paper_audit.md → 10_revision_plan.md"]
     end
 
     Human <--> Host
@@ -134,7 +135,7 @@ flowchart TB
 
 ---
 
-## 🔬 十一阶段科研全生命周期
+## 🔬 十二阶段科研全生命周期
 
 每个阶段**仅按需加载当前对应的单个 `SKILL.md`**，所有状态实时沉淀至 `workspaces/<project>/`，方便随时通过 `/compact` 或新开干净会话无缝接力，彻底杜绝长上下文失忆。
 
@@ -156,13 +157,14 @@ flowchart TB
 | **阶段 7A**<br/>纵向切片与估时锁 | [`exp-stage7a-coding`](../skills/exp-stage7a-coding/SKILL.md) | 三步纵向切片编码 + `live_progress.json` 步级心跳 + `remote_gpu.py exec/wait`；四维护栏；门禁 1（`test_claims.py`）→ 门禁 2（全分支真数据冒烟 + **`run_matrix.py estimate` 拦截 `>25%` 预算超支**）→ **门禁 3（独立盲审 + `audit_lock.json`）** + `/compact` 交接。 | `experiments/*`<br/>`audit_lock.json`<br/>`stage7a_code_audit.md` |
 | **阶段 7B**<br/>金丝雀看板与强审计 | [`exp-stage7b-execution`](../skills/exp-stage7b-execution/SKILL.md) | 先跑 `--canary` 首种子早筛再跑多卡队列（`run_matrix.py --require-audit-lock`）；**独占端口步级心跳看板 `exp_dashboard.py`**；严守**在线实验只读红线**；执行 **`audit_exp.py --replot --strict-provenance --require-table-evidence` 四重防编造审计**。 | `07_exp_results.md`<br/>`figures/*.pdf` |
 
-### 第三板块：同方向写法画像、样式锁定 LaTeX 与视觉精排交付（`Stage 8 → 10`）
+### 第三板块：同方向写法画像、样式锁定 LaTeX、视觉精排与外审修订（`Stage 8 → 11`）
 
 | 阶段 | 技能入口 | 核心防幻觉机制与人类交互节点（`⏸️`） | 核心落盘产物 |
 | :--- | :--- | :--- | :--- |
 | **阶段 8**<br/>写法画像与深度大纲 | [`paper-stage8-outline`](../skills/paper-stage8-outline/SKILL.md) | 派 `Writing Conventions Subagent` 精读本方向 3–5 篇锚点顶会 `.tex`（`stage8_writing_conventions.md`）；调用 `bib_tool.py` 真查入库并自动生成单行速查表 `cite_keys.md`；在 `08_paper_outline.md` 完成前置严格事实对齐与统一符号表。`⏸️` **确认论文故事线与目标会议模板**。 | `08_paper_outline.md`<br/>`paper/references.bib`<br/>`paper/cite_keys.md` |
 | **阶段 9**<br/>样式锁模块化 `.tex` | [`paper-stage9-drafting`](../skills/paper-stage9-drafting/SKILL.md) | 通过 `audit_paper.py init-template` 初始化内置或 `custom` 模板并锁定 `.sty` SHA-256；生成附 `% @evidence` 注释的三线表；在**仅常驻 4 份轻量文档（`04/05/06` 按需 JIT 查阅）**的干净上下文中连贯撰写 `sections/*.tex` 并跑通四步编译产出首版 PDF。 | `paper/main.pdf` (初稿)<br/>`paper/sections/*.tex`<br/>`paper/tables/*.tex` |
 | **阶段 10**<br/>架构图与双盲审精排 | [`paper-stage10-polish`](../skills/paper-stage10-polish/SKILL.md) | `⏸️` *（推荐）* 将初稿 `paper/main.pdf` 导入 **[Sivia](https://github.com/exsinger-hub/Sivia)** 生成可编辑架构图回填；运行 `bib_tool.py verify --extract-claims` 防缝合怪；派生事实/引用盲审员 + **`Visual Layout Inspector Subagent`（隔离巡检 `page-*.png`，主窗口零大图堆积）**。 | `paper/main.pdf` (终稿)<br/>`09_paper_audit.md`<br/>`stage10_layout_audit.md` |
+| **阶段 11**<br/>多源外审实证修订 | [`paper-stage11-revision`](../skills/paper-stage11-revision/SKILL.md) | 读取多源审稿汇总 `external_reviews.md`，并行对照 `.tex`、定向 `page-*.png`、`experiments/*.py`、盘上现成 JSON 遥测与 `bib_provenance.json` 甄别共识硬伤、单点神抓、越界索求与审稿幻觉，输出三档高性价比计划 `10_revision_plan.md`。`⏸️` **拍板修订项**后按先实验后文稿闭环交付。 | `10_revision_plan.md`<br/>`paper/main.pdf` (修订版) |
 
 > 🎨 **作者实操模型搭配经验与架构图绘制建议（`Gemini Carbon` + `Codex / Sivia`）**：
 > - **主流程实操与系统迭代（Stage 1–10）**：本项目的日常课题实操与工作流优化主要使用 **Gemini Carbon**（Antigravity）完成，在长链路文献推理与工程落地中表现非常稳健。
@@ -274,6 +276,7 @@ workspaces/ortho_cl/
 ├── 07_exp_results.md                   # 附带 <!-- @evidence:... --> 溯源标签的完整实验结果报告
 ├── 08_paper_outline.md                 # 前置严格事实映射、全文统一符号表与逐节段落级大纲
 ├── 09_paper_audit.md                   # 终稿文献核验、% @evidence、样式锁与 PDF 视觉巡检报告
+├── external_reviews.md · 10_revision_plan.md # 外部多源审稿汇总与五源实证核查三档修订计划
 ├── figures/
 │   ├── figure_plan.md                  # 双轨实验图表设计说明书与数据源字段契约
 │   └── fig_e1.pdf / fig1_overview.pptx # 矢量实验数据图及 Sivia 可编辑方法架构图存档
@@ -308,7 +311,8 @@ workspaces/ortho_cl/
 - [x] **第三阶段 — 纵向切片开发、金丝雀早筛、课题独占心跳看板与四重防编造审计（`v0.3.2`–`v0.5.0`，已完成）**
 - [x] **第四阶段 — 同方向写法画像、轻量上下文（`cite_keys.md`）、防缝合怪 `.bib` 与隔离子智能体视觉巡检（`v0.4.0`–`v0.5.1`，已完成）**
 - [x] **第五阶段 A — 原生并发文献批处理 CLI、Stage 4 耦合仿真算力策略复用与两轮靶向增量复审（`v0.6.0`，已完成）**
-- [ ] **第五阶段 B — 全流程端到端交互收口打磨、跨基准对比消融实验与 ResearchFlow 系统论文撰写**
+- [x] **第五阶段 B — 外部多源审稿实证核查、防幻觉归并与分档论文修订闭环（`Stage 11`，`v0.7.0`，已完成）**
+- [ ] **第五阶段 C — 全流程端到端交互收口打磨、跨基准对比消融实验与 ResearchFlow 系统论文撰写**
 
 ---
 

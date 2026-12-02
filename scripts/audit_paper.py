@@ -67,9 +67,12 @@ PLACEHOLDER_PATTERNS: list[tuple[str, re.Pattern[str]]] = [
 
 INTERNAL_JARGON_PATTERNS: list[tuple[str, re.Pattern[str]]] = [
     ("Gate 0 internal stage term", re.compile(r"\bGate\s*0\b", re.I)),
-    ("ResearchFlow internal stage ID", re.compile(r"\bStage\s*(?:1|2|3|4|5|6|7A|7B|8|9|10)\b")),
-    ("Workspace state filename leak", re.compile(r"\b0[1-9]_[a-z_]+\.md\b")),
-    ("Experiment harness filename leak", re.compile(r"\b(?:ledger\.jsonl|exp_manifest\.json|audit_lock\.json|eval_harness\.py)\b")),
+    ("ResearchFlow internal stage ID", re.compile(r"\bStage\s*(?:1|2|3|4|5|6|7A|7B|8|9|10|11)\b")),
+    ("Workspace state filename leak", re.compile(r"\b(?:0[1-9]|1[0-9])_[a-z_]+\.md\b")),
+    (
+        "Experiment/review harness filename leak",
+        re.compile(r"\b(?:ledger\.jsonl|exp_manifest\.json|audit_lock\.json|eval_harness\.py|external_reviews\.md)\b"),
+    ),
     ("Internal Baseline-Clean label", re.compile(r"\bBaseline-Clean\b")),
 ]
 
@@ -354,6 +357,27 @@ def check_hygiene_and_cliches(tex_files: list[Path], paper_dir: Path) -> tuple[i
         warnings.append(
             f"AI cliché words detected ({len(cliche_hits)} occurrence(s); consider tightening prose): {', '.join(cliche_hits)}"
         )
+
+    # Guard against `cleveref` + shared `[theorem]` counter printing `Theorem X` instead of `Proposition/Lemma X`
+    combined_tex = "\n".join(
+        strip_tex_comments(tf.read_text(encoding="utf-8", errors="replace")) for tf in tex_files
+    )
+    if re.search(r"\\usepackage(?:\s*\[[^\]]*\])?\s*\{[^}]*\bcleveref\b[^}]*\}", combined_tex):
+        for m_thm in re.finditer(r"\\newtheorem\s*\{\s*([A-Za-z]+)\s*\}\s*\[\s*theorem\s*\]", combined_tex):
+            env_name = m_thm.group(1)
+            if env_name == "theorem":
+                continue
+            uses_env = re.search(rf"\\begin\s*\{{\s*{re.escape(env_name)}\s*\}}", combined_tex) is not None
+            has_alias = re.search(
+                rf"\\crefalias\s*\{{\s*theorem\s*\}}\s*\{{\s*{re.escape(env_name)}\s*\}}",
+                combined_tex,
+            ) is not None
+            if uses_env and not has_alias:
+                warnings.append(
+                    f"`\\newtheorem{{{env_name}}}[theorem]` used with `cleveref` without `\\crefalias{{theorem}}{{{env_name}}}` "
+                    f"(`\\cref` may misprint `Theorem` instead of `{env_name.capitalize()}`; add `\\AddToHook{{env/{env_name}/begin}}{{\\crefalias{{theorem}}{{{env_name}}}}}`)."
+                )
+
     return len(cliche_hits), errors, warnings
 
 
@@ -543,6 +567,18 @@ def parse_latex_logs_and_aux(
             errors.append(f"BibTeX missing database entry for `{m_miss.group(1)}`.")
         for m_emp in re.finditer(r"Warning--empty ([a-z]+) in ([A-Za-z0-9_:\-]+)", blg_txt):
             warnings.append(f"BibTeX incomplete metadata: empty `{m_emp.group(1)}` in `{m_emp.group(2)}`.")
+
+    bbl_path = paper_dir / f"{stem}.bbl"
+    if bbl_path.is_file():
+        bbl_txt = bbl_path.read_text(encoding="utf-8", errors="replace")
+        if re.search(r",\s*:,", bbl_txt):
+            warnings.append(
+                f"Malformed author token (`, :,`) rendered in `{stem}.bbl` (wrap corporate/team authors in `{{...}}` in `references.bib`)."
+            )
+        if "{{{{" in bbl_txt:
+            warnings.append(
+                f"Excessive nested braces (`{{{{{{{{`) detected in `{stem}.bbl`; clean redundant braces in `references.bib`."
+            )
 
     aux_path = paper_dir / f"{stem}.aux"
     if aux_path.is_file():

@@ -252,14 +252,20 @@ def _protect_title_acronyms(title: str) -> str:
             return "{" + word + "}"
         return word
 
-    # Avoid touching math spans $...$
+    # Avoid touching math spans $...$; strip pre-existing non-macro word braces first so repeated runs stay idempotent
     segments = re.split(r"(\$[^$]+\$)", cleaned)
     out: list[str] = []
     for seg in segments:
         if seg.startswith("$") and seg.endswith("$"):
             out.append(seg)
         else:
-            esc = seg.replace("&", r"\&").replace("%", r"\%")
+            unwrapped = re.sub(
+                r"(\\[A-Za-z]+\{[^{}]*\})|\{+([A-Za-z0-9][A-Za-z0-9\-]*)\}+",
+                lambda m: m.group(1) if m.group(1) else m.group(2),
+                seg,
+            )
+            esc = re.sub(r"(?<!\\)&", r"\&", unwrapped)
+            esc = re.sub(r"(?<!\\)%", r"\%", esc)
             out.append(re.sub(r"[A-Za-z0-9][A-Za-z0-9\-]*", _repl, esc))
     return "".join(out)
 
@@ -271,8 +277,25 @@ def _escape_bib_value(val: str) -> str:
     return txt
 
 
+def _sanitize_bib_author(name: str) -> str:
+    """Clean trailing colons (e.g. `Qwen :`) and brace corporate/team names so BibTeX never renders `Qwen, :,`."""
+    raw = re.sub(r"\s+", " ", name.strip())
+    if not raw:
+        return ""
+    if raw.startswith("{") and raw.endswith("}"):
+        return raw
+    cleaned = raw.strip(":").strip()
+    if not cleaned:
+        return ""
+    lower_words = cleaned.lower().split()
+    if ":" in raw or any(w in lower_words for w in ("team", "consortium", "collaboration", "authors")):
+        return "{" + _escape_bib_value(cleaned) + "}"
+    return _escape_bib_value(cleaned)
+
+
 def format_bibtex_entry(rec: BibRecord) -> str:
-    author_str = " and ".join(rec.authors) if rec.authors else "Unknown"
+    clean_authors = [a for a in (_sanitize_bib_author(x) for x in rec.authors) if a]
+    author_str = " and ".join(clean_authors) if clean_authors else "Unknown"
     entry_type = rec.entry_type.lower().strip() or "article"
     venue_clean = rec.venue.strip()
 
@@ -287,7 +310,7 @@ def format_bibtex_entry(rec: BibRecord) -> str:
 
     lines = [f"@{entry_type}{{{rec.cite_key},"]
     lines.append(f"  title = {{{_protect_title_acronyms(rec.title)}}},")
-    lines.append(f"  author = {{{_escape_bib_value(author_str)}}},")
+    lines.append(f"  author = {{{author_str}}},")
     if rec.year > 0:
         lines.append(f"  year = {{{rec.year}}},")
     if is_published_venue(venue_clean):

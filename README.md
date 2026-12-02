@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <a href="pyproject.toml"><img src="https://img.shields.io/badge/Version-v0.6.0-0ea5e9?style=flat-square" alt="Version 0.6.0"></a>
+  <a href="pyproject.toml"><img src="https://img.shields.io/badge/Version-v0.7.0-0ea5e9?style=flat-square" alt="Version 0.7.0"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-f59e0b?style=flat-square" alt="MIT License"></a>
   <a href="https://www.python.org/"><img src="https://img.shields.io/badge/Python-3.10%2B-3776AB?style=flat-square&logo=python&logoColor=white" alt="Python 3.10+"></a>
   <a href="pyproject.toml"><img src="https://img.shields.io/badge/Core_Deps-Zero_(Stdlib_Only)-10b981?style=flat-square" alt="Zero Core Dependencies"></a>
@@ -26,7 +26,7 @@
   <a href="#-at-a-glance">At a Glance</a> ·
   <a href="#-why-researchflow">Why ResearchFlow?</a> ·
   <a href="#️-architecture">Architecture</a> ·
-  <a href="#-the-11-stage-research-lifecycle">11-Stage Lifecycle</a> ·
+  <a href="#-the-12-stage-research-lifecycle">12-Stage Lifecycle</a> ·
   <a href="#️-system-comparison">Comparison</a> ·
   <a href="#-quick-start">Quick Start</a> ·
   <a href="#️-zero-dependency-cli-toolkit">CLI Toolkit</a>
@@ -52,6 +52,7 @@
 
 ## 🔥 Recent Releases
 
+- **`v0.7.0` — Lightweight Multi-Source External Review Triage & Tiered Paper Revision (`Stage 11`)**: Closes the post-draft refinement loop ([`paper-stage11-revision`](skills/paper-stage11-revision/SKILL.md)) when users gather independent external AI or peer reviews into `external_reviews.md`: (1) **Five-Source Ground-Truth Fact-Checking (`10_revision_plan.md`)**: cross-checks reviewer critiques in parallel against local `.tex`, targeted `page-*.png` renders, actual `experiments/*.py` code, already-logged `experiments/results/*.json` telemetry, and `bib_provenance.json` + live competitor verification—separating **multi-reviewer consensus**, **single-reviewer high-value catches**, **overreaching wishlists (guarded by Occam anti-accretion)**, and **verified OCR/cutoff hallucinations** into a 3-tier ROI plan (`0 GPU` / `<1–2h GPU` / targeted `E2`) for one-line user sign-off; (2) **Equivalence-Preserving Optimization & Existing Gate Reuse**: preserves `ledger.jsonl` accuracy runs via `compatible_commits` when 2-step float equivalence holds for pure engineering speedups, and enforces cross-section consistency + `bib_tool.py` / `audit_paper.py` gates on prose edits; (3) **Surgical BibTeX & `cleveref` Hardening**: makes `bib_tool.py` acronym bracing idempotent across repeated upserts, protects corporate/colon authors (`Qwen :` → `{Qwen}`), wires `\AddToHook` `\crefalias` hooks across all 6 conference templates (preventing `\cref{prop:...}` from misprinting `Theorem`), and adds `.bbl` & Stage 11 leak checks to `audit_paper.py`.
 - **`v0.6.0` — Ideation Runtime Acceleration, One-Time Simulation Compute Policy & 2-Round Delta Re-Audit (`Stages 1 → 4`)**: Eliminates the 3–4 hour Ideation bottlenecks exposed in forensic session profiling without sacrificing `L2/L3` source depth or falsification rigor: (1) **Stage 4 Upfront Simulation Confirmation & Reuse (`.compute_policy.json`)**: pauses once before `>15s` coupled simulations to confirm execution target (`skip_heavy_sim` / `local_cpu` / `local_gpu` / `remote_gpu`), persists `.compute_policy.json` for zero-reprompt reuse across revision loops, and enforces vectorized NumPy/PyTorch `<=180s` bounds (eliminating 60-minute unvectorized Python loop stalls); (2) **Round-1 Cold Audit vs. Round-2 Targeted Delta & Coupled Regression (Max 2 Rounds)**: replaces dogmatic full-web/full-repo cold restarts on revision passes with explicit `Delta Summary` checks (anti-patchwork subtraction check + delta scoop check on new operators only + full coupled state-machine regression) and defers purely empirical real-data uncertainty to Stage 5 `Gate 0`; (3) **Concurrent Batch CLIs & Single-Pass Stage 2**: upgrades [`fetch_paper.py`](scripts/fetch_paper.py) (`--batch`, repeatable `--arxiv`, `--workers 4`, `--skip-existing`, `--before-date`) and [`cite_graph.py`](scripts/cite_graph.py) (multi-seed positional IDs + repeatable `--arxiv-recent` with `ThreadPoolExecutor` deduplication) so a single `Deep Search & Fetch Subagent` completes retrieval, batch unpacking, and `--scan-bib` in one pass.
 - **`v0.5.1` — Lean Context Hygiene for Paper Synthesis (`Stages 8 → 10`)**: Auto-generates compact 1-line-per-paper `paper/cite_keys.md` lookup tables in [`bib_tool.py`](scripts/bib_tool.py) (avoiding full `.bib` reads), keeps Stage 9 default context strictly lean (`08_paper_outline.md` + `07_exp_results.md` + `stage8_writing_conventions.md` + `cite_keys.md` with on-demand JIT access to `04/05/06` & code), and isolates Stage 10 `page-*.png` visual layout inspection inside a disposable `Visual Layout Inspector Subagent` so zero multi-page PNG tokens bloat the main conversation window.
 - **`v0.5.0` — Canary Waves, Deterministic Budget Multiplication, Exclusive Heartbeat Kanban & 4-Lock Anti-Fabrication Audit (`Stages 5 → 7B`)**: Hardened the experimentation loop based on full end-to-end multi-day GPU runs: (1) Stage 5 flexible single-factor controls on representative validation splits + a **max-2-refinement circuit breaker** that escalates repeated failures back to Stage 4 `Critical Reviewer` instead of slice-overfitting; (2) Stage 6 dual-layer peer auditing with **strict top-venue/journal priority** over preprints; (3) [`run_matrix.py`](scripts/run_matrix.py) `--canary` breadth-first 1st-seed waves, `estimate` deterministic Gate 2 step/holdout runtime multiplication (`>25%` budget overrun & `>120m` monolith blockers), and `artifact_hashes` output SHA-256 provenance; (4) [`remote_gpu.py wait`](scripts/remote_gpu.py) zero-token blocking wait for short jobs + strict ban on self-scheduled polling timers; (5) [`exp_dashboard.py`](scripts/exp_dashboard.py) exclusive workspace-hashed ports (`SO_EXCLUSIVEADDRUSE`), project-slug banners, and `live_progress.json` inner step heartbeats across both Stage 5 & 7B; and (6) [`audit_exp.py`](scripts/audit_exp.py) 4-lock anti-fabrication enforcement (unconditional sequence/dict AST float check, ledger artifact provenance, `--replot` clean re-execution, and `--require-table-evidence`).
@@ -99,7 +100,7 @@ flowchart TB
         Const["AGENTS.md / CLAUDE.md<br/>4-Way Evidence · Anti-Accretion · Inspect-Only · Style-Lock Rules"]
         P1["Phase I: Ideation (Stage 1–4)<br/>idea-stage1 .. idea-stage4"]
         P2["Phase II: Experimentation (Stage 5–7B)<br/>exp-stage5 · stage6 · stage7a · stage7b"]
-        P3["Phase III: Paper Synthesis (Stage 8–10)<br/>paper-stage8 · stage9 · stage10"]
+        P3["Phase III: Paper Synthesis & Revision (Stage 8–11)<br/>paper-stage8 · stage9 · stage10 · stage11"]
     end
 
     subgraph Subagents["🛡️ Disposable Context-Isolated Subagents"]
@@ -118,7 +119,7 @@ flowchart TB
     subgraph Disk["💾 Auditable Workspace State (workspaces/&lt;project&gt;/)"]
         D1["01_scope.md → 02_paper_map.md → 03_idea_discussion.md → 04_handoff.md"]
         D2["05_pilot_report.md → 06_exp_plan.md → 07_exp_results.md &amp; results/ledger.jsonl"]
-        D3["08_paper_outline.md → paper/ (sections/*.tex · references.bib · main.pdf) → 09_paper_audit.md"]
+        D3["08_paper_outline.md → paper/ (sections/*.tex · references.bib · main.pdf) → 09_paper_audit.md → 10_revision_plan.md"]
     end
 
     Human <--> Host
@@ -134,7 +135,7 @@ flowchart TB
 
 ---
 
-## 🔬 The 11-Stage Research Lifecycle
+## 🔬 The 12-Stage Research Lifecycle
 
 Each stage loads **only one active `SKILL.md`** and persists clean state files to `workspaces/<project>/`, letting you run `/compact` or open a fresh chat window between phases with zero context degradation.
 
@@ -156,13 +157,14 @@ Each stage loads **only one active `SKILL.md`** and persists clean state files t
 | **Stage 7A**<br/>Vertical Slice & Lock | [`exp-stage7a-coding`](skills/exp-stage7a-coding/SKILL.md) | 3-slice tracer-bullet coding (`methods/*.py`) + `live_progress.json` heartbeats + `remote_gpu.py exec/wait`; 4D guards; Gate 1 (`test_claims.py`) → Gate 2 (real-data smoke + **`run_matrix.py estimate` blocking `>25%` budget overruns**) → **Gate 3 (blind audit + `audit_lock.json`)** + `/compact` handoff. | `experiments/*`<br/>`audit_lock.json`<br/>`stage7a_code_audit.md` |
 | **Stage 7B**<br/>Canary, Kanban & Audit | [`exp-stage7b-execution`](skills/exp-stage7b-execution/SKILL.md) | Runs `--canary` 1st-seed wave before full multi-GPU queue (`run_matrix.py --require-audit-lock`); **exclusive-port live Kanban (`exp_dashboard.py`)**; **Inspect-Only** live rule; **4-lock `audit_exp.py` (`--replot --strict-provenance --require-table-evidence`)**. | `07_exp_results.md`<br/>`figures/*.pdf` |
 
-### Phase III — Peer-Profiled Outline, Style-Locked LaTeX & Visual Paper Audit (`Stages 8 → 10`)
+### Phase III — Peer-Profiled Outline, Style-Locked LaTeX, Visual Audit & External Review Revision (`Stages 8 → 11`)
 
 | Stage | Skill | Core Mechanism & Human Touchpoints (`⏸️`) | Output Artifact |
 | :--- | :--- | :--- | :--- |
 | **Stage 8**<br/>Style Profile & Outline | [`paper-stage8-outline`](skills/paper-stage8-outline/SKILL.md) | Spawns `Writing Conventions Subagent` to dissect 3–5 peer top-venue `.tex` sources (`stage8_writing_conventions.md`); resolves 100% API-verified `references.bib` + compact `cite_keys.md` + `bib_provenance.json` via `bib_tool.py`; locks Claim-Evidence grounding & unified notation in `08_paper_outline.md`. `⏸️` **Signs off narrative & venue**. | `08_paper_outline.md`<br/>`paper/references.bib`<br/>`paper/cite_keys.md` |
 | **Stage 9**<br/>Modular LaTeX Draft | [`paper-stage9-drafting`](skills/paper-stage9-drafting/SKILL.md) | Initializes built-in (`neurips`/`iclr`/`icml`/`cvpr`/`acl`/`arxiv`) or `custom` template with SHA-256 `.template_lock.json` & anti-desk-reject `AGENTS.md`; builds `% @evidence` `tables/*.tex`; drafts modular `sections/*.tex` over a **lean 4-file core context** (JIT `04/05/06`); passes 4-step compilation. | `paper/main.pdf` (v1)<br/>`paper/sections/*.tex`<br/>`paper/tables/*.tex` |
 | **Stage 10**<br/>Visual & Blind Polish | [`paper-stage10-polish`](skills/paper-stage10-polish/SKILL.md) | `⏸️` *(Recommended)* Feeds draft `paper/main.pdf` to **[Sivia](https://github.com/exsinger-hub/Sivia)** for editable `.pptx/.drawio` + overview figures; runs `bib_tool.py verify --extract-claims`; spawns `Claim/Citation Blind Auditor` + **`Visual Layout Inspector Subagent`** (isolating `page-*.png` outside the main window). | `paper/main.pdf` (final)<br/>`09_paper_audit.md`<br/>`stage10_layout_audit.md` |
+| **Stage 11**<br/>External Review Revision | [`paper-stage11-revision`](skills/paper-stage11-revision/SKILL.md) | Cross-checks multi-source reviews (`external_reviews.md`) against `.tex`, targeted `page-*.png`, `experiments/*.py`, on-disk telemetry JSONs, and `bib_provenance.json`; organizes consensus, single-AI sniper catches, overreach, and hallucinations into a 3-tier ROI plan (`10_revision_plan.md`). `⏸️` **Signs off revision items** before experiment-first / style-locked closure. | `10_revision_plan.md`<br/>`paper/main.pdf` (revised) |
 
 > 🎨 **Author's Practical Model Setup & Companion Figure Skill (`Gemini Carbon` + `Codex / Sivia`)**:
 > - **Main Workflow & System Optimization (`Stages 1–10`)**: Our real-world runs—across literature mapping, ideation, GPU experiment coding, and optimizing ResearchFlow itself—are primarily driven with **Gemini Carbon** (inside Antigravity).
@@ -282,6 +284,7 @@ workspaces/ortho_cl/
 ├── 07_exp_results.md                   # Audited results with <!-- @evidence:... --> provenance tags
 ├── 08_paper_outline.md                 # Pre-verified Claim-Evidence map, unified notation & paragraph outline
 ├── 09_paper_audit.md                   # Final BibTeX, % @evidence, style-lock & visual PDF audit summary
+├── external_reviews.md · 10_revision_plan.md # Multi-source external reviews & 5-source verified 3-tier revision plan
 ├── figures/
 │   ├── figure_plan.md                  # Dual-track chart specification & JSON field bindings
 │   └── fig_e1.pdf / fig1_overview.pptx # Vector data plots & editable Sivia overview diagram assets
@@ -316,7 +319,8 @@ workspaces/ortho_cl/
 - [x] **Phase III — 4D-Guarded Vertical-Slice Execution, Canary Waves, Exclusive Heartbeat Kanban & 4-Lock Audit (`v0.3.2`–`v0.5.0`)**
 - [x] **Phase IV — Peer-Profiled Paper Synthesis, Lean Context Hygiene (`cite_keys.md`), Anti-Chimeric `.bib` & Subagent Visual Audit (`v0.4.0`–`v0.5.1`)**
 - [x] **Phase V-A — Concurrent Batch Literature CLIs, Stage 4 Compute Policy Reuse & 2-Round Delta Re-Audit (`v0.6.0`)**
-- [ ] **Phase V-B — System-Wide End-to-End Polish, Comparative Benchmarking & ResearchFlow Paper Evaluation**
+- [x] **Phase V-B — Multi-Source External Review Triage & Tiered Paper Revision (`Stage 11`, `v0.7.0`)**
+- [ ] **Phase V-C — System-Wide End-to-End Polish, Comparative Benchmarking & ResearchFlow Paper Evaluation**
 
 ---
 

@@ -28,6 +28,15 @@
 \newtheorem{assumption}[theorem]{Assumption}
 \theoremstyle{remark}
 \newtheorem{remark}[theorem]{Remark}
+\crefname{proposition}{Proposition}{Propositions}
+\crefname{assumption}{Assumption}{Assumptions}
+\providecommand{\AddToHook}[2]{}
+\AddToHook{env/proposition/begin}{\crefalias{theorem}{proposition}}
+\AddToHook{env/lemma/begin}{\crefalias{theorem}{lemma}}
+\AddToHook{env/corollary/begin}{\crefalias{theorem}{corollary}}
+\AddToHook{env/definition/begin}{\crefalias{theorem}{definition}}
+\AddToHook{env/assumption/begin}{\crefalias{theorem}{assumption}}
+\AddToHook{env/remark/begin}{\crefalias{theorem}{remark}}
 
 \title{Manuscript Title}
 

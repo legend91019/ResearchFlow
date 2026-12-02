@@ -74,3 +74,4 @@ python scripts/bib_tool.py verify \
 3. **终审全绿交付**：
    - 若视觉巡检后做了局部版面微调，重跑一遍 `bib_tool.py verify` 与 `audit_paper.py audit` 确认双 `PASS`；
    - 按 `templates/09_paper_audit.md` 完善 **`workspaces/<project>/09_paper_audit.md`**，向人类研究者交付最终编译好的 `paper/main.pdf`、干净完整的 `paper/` LaTeX 源码目录及审计摘要。
+   - *后续迭代衔接*：若用户将 `paper/main.pdf` 送交外部多源 AI 或同行审稿并汇总意见至 `workspaces/<project>/external_reviews.md`，建议执行 `/compact` 或新开清爽会话进入 **Stage 11（`skills/paper-stage11-revision/SKILL.md`）** 完成去幻觉核查与分档修订。

@@ -31,6 +31,7 @@ def test_required_protocol_files_exist() -> None:
         "templates/07_exp_results.md",
         "templates/08_paper_outline.md",
         "templates/09_paper_audit.md",
+        "templates/10_revision_plan.md",
         "templates/figure_plan.md",
         "templates/paper_note.md",
         "templates/search_audit.md",
@@ -52,6 +53,7 @@ def test_required_protocol_files_exist() -> None:
         "skills/paper-stage8-outline/SKILL.md",
         "skills/paper-stage9-drafting/SKILL.md",
         "skills/paper-stage10-polish/SKILL.md",
+        "skills/paper-stage11-revision/SKILL.md",
     ]
     for rel in expected:
         path = REPO_ROOT / rel
@@ -61,7 +63,7 @@ def test_required_protocol_files_exist() -> None:
 def test_skills_have_valid_yaml_frontmatter() -> None:
     skills_dir = REPO_ROOT / "skills"
     skill_files = list(skills_dir.glob("*/SKILL.md"))
-    assert len(skill_files) == 11
+    assert len(skill_files) == 12
     for sf in skill_files:
         text = sf.read_text(encoding="utf-8")
         m = re.match(r"^---\n(.*?)\n---\n", text, re.S)
@@ -149,7 +151,7 @@ def test_v05_experiment_hardening_invariants() -> None:
     s7a = (REPO_ROOT / "skills/exp-stage7a-coding/SKILL.md").read_text(encoding="utf-8")
     s7b = (REPO_ROOT / "skills/exp-stage7b-execution/SKILL.md").read_text(encoding="utf-8")
 
-    assert 'version = "0.6.0"' in pyproject
+    assert 'version = "0.7.0"' in pyproject
     assert "remote_gpu.py wait" in agents and "四大标准阶段切点" in agents and "cite_keys.md" in agents
     assert (
         "exp_dashboard.py" in s5
@@ -188,4 +190,24 @@ def test_v06_idea_speedup_invariants() -> None:
         and "critical_review_r2.md" in s4
     )
     assert ".compute_policy.json" in s5
+
+
+def test_v07_stage11_revision_invariants() -> None:
+    agents = (REPO_ROOT / "AGENTS.md").read_text(encoding="utf-8")
+    s11 = (REPO_ROOT / "skills/paper-stage11-revision/SKILL.md").read_text(encoding="utf-8")
+    t10 = (REPO_ROOT / "templates/10_revision_plan.md").read_text(encoding="utf-8")
+
+    assert "paper-stage11-revision" in agents and "10_revision_plan.md" in agents
+    assert (
+        "external_reviews.md" in s11
+        and "page-*.png" in s11
+        and "bib_provenance.json" in s11
+        and "compatible_commits" in s11
+        and "10_revision_plan.md" in s11
+    )
+    assert "第一档" in t10 and "第二档" in t10 and "第三档" in t10
+    for venue in ("arxiv", "neurips", "iclr", "icml", "cvpr", "acl"):
+        main_tex = (REPO_ROOT / "templates" / "latex" / venue / "main.tex").read_text(encoding="utf-8")
+        assert "\\crefalias{theorem}{proposition}" in main_tex
+
 

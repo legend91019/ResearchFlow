@@ -50,7 +50,11 @@ def _populate_minimal_sections(paper_dir: Path, cite_key: str = "hu2022lora") ->
         "Given input covariance $\\Sigma$, we apply variance-restored right whitening in \\cref{sec:intro}:\n"
         "\\begin{equation}\\label{eq:whiten}\n"
         "W_{\\text{new}} = W_0 + B A \\Sigma^{-1/2}.\n"
-        "\\end{equation}\n",
+        "\\end{equation}\n"
+        "\\begin{proposition}\\label{prop:isom}\n"
+        "Right whitening preserves column covariance.\n"
+        "\\end{proposition}\n"
+        "By \\cref{prop:isom}, updates stay isometric.\n",
         encoding="utf-8",
     )
     (tab_dir / "tab_main.tex").write_text(
@@ -344,6 +348,63 @@ def test_log_and_aux_parser_overfull_hbox_undefined_and_page_budget(tmp_path: Pa
     rep = run_paper_audit(paper_dir, workspace_dir=tmp_path, do_compile=False)
     assert rep.passed is False
     assert any("Main-body page limit exceeded for `icml`: main body ends on page 9 (max allowed: 8)" in e for e in rep.errors)
+
+
+def test_idempotent_bib_braces_author_colon_and_stage11_audit_guards(tmp_path: Path) -> None:
+    bib_p = tmp_path / "references.bib"
+    prov_p = tmp_path / "bib_provenance.json"
+
+    rec = BibRecord(
+        cite_key="qwen2024qwen2",
+        entry_type="article",
+        title="Qwen2 Technical Report on LoRA and VQ-VAE",
+        authors=["Qwen :", "An Yang", "Baosong Yang"],
+        year=2024,
+        arxiv_id="2407.10671",
+    )
+    # Repeated upserts must keep single `{LoRA}` braces (never `{{{{LoRA}}}}`) and sanitize `Qwen :` -> `{Qwen}`
+    upsert_bib_records(bib_p, prov_p, [rec])
+    upsert_bib_records(bib_p, prov_p, [BibRecord(cite_key="hu2022lora", title="LoRA Adaptation", authors=["Edward Hu"], year=2022)])
+    upsert_bib_records(bib_p, prov_p, [BibRecord(cite_key="extra2025", title="Extra Work", authors=["OpenAI Team"], year=2025)])
+
+    bib_txt = bib_p.read_text(encoding="utf-8")
+    assert "{{LoRA}}" not in bib_txt
+    assert "{LoRA}" in bib_txt
+    assert "{Qwen} and An Yang" in bib_txt
+    assert "{OpenAI Team}" in bib_txt
+
+    # Stage 11 leak patterns + cleveref shared-counter alias warning + dirty .bbl warning
+    paper_dir = tmp_path / "paper_custom"
+    (paper_dir / "sections").mkdir(parents=True)
+    (paper_dir / "main.tex").write_text(
+        "\\documentclass{article}\n"
+        "\\usepackage[capitalize,noabbrev]{cleveref}\n"
+        "\\newtheorem{theorem}{Theorem}[section]\n"
+        "\\newtheorem{proposition}[theorem]{Proposition}\n"
+        "\\begin{document}\n"
+        "\\begin{proposition}\\label{prop:one}Test.\\end{proposition}\n"
+        "See \\cref{prop:one}. As noted in Stage 11 and external_reviews.md.\n"
+        "See also 10_revision_plan.md.\n"
+        "\\label{rf:body_end}\n"
+        "\\end{document}\n",
+        encoding="utf-8",
+    )
+    (paper_dir / "main.bbl").write_text(
+        "\\bibitem{bad} Qwen, :, An, Y. {{{{LoRA}}}} test.\n",
+        encoding="utf-8",
+    )
+    (paper_dir / "main.aux").write_text("\\relax\n", encoding="utf-8")
+
+    rep = run_paper_audit(paper_dir, workspace_dir=tmp_path, do_compile=False)
+    assert rep.passed is False
+    err_str = "\n".join(rep.errors)
+    warn_str = "\n".join(rep.warnings)
+    assert "Stage 11" in err_str
+    assert "external_reviews.md" in err_str
+    assert "10_revision_plan.md" in err_str
+    assert "crefalias{theorem}{proposition}" in warn_str
+    assert "Malformed author token" in warn_str
+    assert "Excessive nested braces" in warn_str
 
 
 @pytest.mark.skipif(
