@@ -3,8 +3,11 @@
 </p>
 
 <h3 align="center">
-  <b>不重复造简陋的 Agent 运行时 —— 专注于设计编码智能体做真实科研的证据协议、工程护栏与决策机制。</b>
+  <b>好的 Insight + 标准工作流 = 科研</b>
 </h3>
+<p align="center">
+  <i>不重复造简陋的 Agent 运行时 —— 专注于设计编码智能体做真实科研的证据协议、工程护栏与决策机制。</i>
+</p>
 
 <p align="center">
   <a href="../pyproject.toml"><img src="https://img.shields.io/badge/Version-v0.6.0-0ea5e9?style=flat-square" alt="Version 0.6.0"></a>
@@ -161,8 +164,9 @@ flowchart TB
 | **阶段 9**<br/>样式锁模块化 `.tex` | [`paper-stage9-drafting`](../skills/paper-stage9-drafting/SKILL.md) | 通过 `audit_paper.py init-template` 初始化内置或 `custom` 模板并锁定 `.sty` SHA-256；生成附 `% @evidence` 注释的三线表；在**仅常驻 4 份轻量文档（`04/05/06` 按需 JIT 查阅）**的干净上下文中连贯撰写 `sections/*.tex` 并跑通四步编译产出首版 PDF。 | `paper/main.pdf` (初稿)<br/>`paper/sections/*.tex`<br/>`paper/tables/*.tex` |
 | **阶段 10**<br/>架构图与双盲审精排 | [`paper-stage10-polish`](../skills/paper-stage10-polish/SKILL.md) | `⏸️` *（推荐）* 将初稿 `paper/main.pdf` 导入 **[Sivia](https://github.com/exsinger-hub/Sivia)** 生成可编辑架构图回填；运行 `bib_tool.py verify --extract-claims` 防缝合怪；派生事实/引用盲审员 + **`Visual Layout Inspector Subagent`（隔离巡检 `page-*.png`，主窗口零大图堆积）**。 | `paper/main.pdf` (终稿)<br/>`09_paper_audit.md`<br/>`stage10_layout_audit.md` |
 
-> 🎨 **方法原理图 / 模型架构图（Figure 1）推荐搭配工具**：
-> 强烈推荐在 Stage 9 产出首版完整 `paper/main.pdf` 后，搭配开源科研绘图插件 **[Sivia (`exsinger-hub/Sivia`)](https://github.com/exsinger-hub/Sivia)** 使用——直接将初稿 PDF 喂给 Sivia 生成契合顶会审美的 Overview 预览图，确认后可一键重建原生可编辑 `.pptx` 或 `draw.io` 文件留底，并将导出的高清矢量 `.pdf`/`.png` 放回 `paper/figures/` 由 Stage 10 完成最终版面精调。
+> 🎨 **作者实操模型搭配经验与架构图绘制建议（`Gemini Carbon` + `Codex / Sivia`）**：
+> - **主流程实操与系统迭代（Stage 1–10）**：本项目的日常课题实操与工作流优化主要使用 **Gemini Carbon**（Antigravity）完成，在长链路文献推理与工程落地中表现非常稳健。
+> - **Stage 10 方法架构图绘制（推荐切 `Codex` 跑 [Sivia (`exsinger-hub/Sivia`)](https://github.com/exsinger-hub/Sivia)）**：在 Stage 9 产出首版完整 `paper/main.pdf` 后，建议在 **Stage 10 使用 Codex（GPT 模型）调用 `Sivia`** 生成方法原理图 / 模型架构图（支持导出原生可编辑 `.pptx` 或 `draw.io` 源文件，再将高清矢量 `.pdf`/`.png` 放回 `paper/figures/`）——实测在科研绘图与版式构图能力上还是 GPT 表现更好一点。
 
 ---
 
@@ -201,7 +205,7 @@ export OPENALEX_EMAIL="you@university.edu"      # 加入 OpenAlex Polite Pool �
 
 ### 2. 在 Claude Code / Codex / Antigravity 中直接对话推进
 
-用宿主编码工具打开 `ResearchFlow/` 目录，系统会自动加载 [`AGENTS.md`](../AGENTS.md) / [`CLAUDE.md`](../CLAUDE.md) 并按当前工作区进度挂载对应阶段技能：
+用宿主编码工具打开 `ResearchFlow/` 目录，系统会自动加载 [`AGENTS.md`](../AGENTS.md) / [`CLAUDE.md`](../CLAUDE.md) 并按当前工作区进度挂载对应阶段技能*（作者实操与优化主要用 **Gemini Carbon** 推进，到 Stage 10 用 `Sivia` 画方法架构图时建议换用绘图表现更好的 **Codex / GPT**）*：
 
 ```text
 # 起点 A（宽泛大方向 → Stage 1）

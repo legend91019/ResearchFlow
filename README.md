@@ -3,8 +3,11 @@
 </p>
 
 <h3 align="center">
-  <b>Don't Rebuild the Agent Runtime. Engineer How Coding Agents Conduct Real Scientific Research.</b>
+  <b>Good Insight + Standardized Workflow = Scientific Research</b>
 </h3>
+<p align="center">
+  <i>Don't Rebuild the Agent Runtime — Engineer How Coding Agents Conduct Real Scientific Research.</i>
+</p>
 
 <p align="center">
   <a href="pyproject.toml"><img src="https://img.shields.io/badge/Version-v0.6.0-0ea5e9?style=flat-square" alt="Version 0.6.0"></a>
@@ -161,8 +164,9 @@ Each stage loads **only one active `SKILL.md`** and persists clean state files t
 | **Stage 9**<br/>Modular LaTeX Draft | [`paper-stage9-drafting`](skills/paper-stage9-drafting/SKILL.md) | Initializes built-in (`neurips`/`iclr`/`icml`/`cvpr`/`acl`/`arxiv`) or `custom` template with SHA-256 `.template_lock.json` & anti-desk-reject `AGENTS.md`; builds `% @evidence` `tables/*.tex`; drafts modular `sections/*.tex` over a **lean 4-file core context** (JIT `04/05/06`); passes 4-step compilation. | `paper/main.pdf` (v1)<br/>`paper/sections/*.tex`<br/>`paper/tables/*.tex` |
 | **Stage 10**<br/>Visual & Blind Polish | [`paper-stage10-polish`](skills/paper-stage10-polish/SKILL.md) | `⏸️` *(Recommended)* Feeds draft `paper/main.pdf` to **[Sivia](https://github.com/exsinger-hub/Sivia)** for editable `.pptx/.drawio` + overview figures; runs `bib_tool.py verify --extract-claims`; spawns `Claim/Citation Blind Auditor` + **`Visual Layout Inspector Subagent`** (isolating `page-*.png` outside the main window). | `paper/main.pdf` (final)<br/>`09_paper_audit.md`<br/>`stage10_layout_audit.md` |
 
-> 🎨 **Recommended Companion Skill for Method Overview Figures (Figure 1)**:
-> For publication-grade architecture and mechanism illustrations, we strongly recommend pairing ResearchFlow Stage 10 with **[Sivia (`exsinger-hub/Sivia`)](https://github.com/exsinger-hub/Sivia)**—feed your compiled Stage 9 `paper/main.pdf` into Sivia to generate source-grounded visual drafts and editable PowerPoint (`.pptx`) / `draw.io` figures, then drop the exported PDF/PNG back into `paper/figures/` before the final layout audit.
+> 🎨 **Author's Practical Model Setup & Companion Figure Skill (`Gemini Carbon` + `Codex / Sivia`)**:
+> - **Main Workflow & System Optimization (`Stages 1–10`)**: Our real-world runs—across literature mapping, ideation, GPU experiment coding, and optimizing ResearchFlow itself—are primarily driven with **Gemini Carbon** (inside Antigravity).
+> - **Stage 10 Method Overview Diagrams via [Sivia (`exsinger-hub/Sivia`)](https://github.com/exsinger-hub/Sivia)**: After Stage 9 compiles the draft `paper/main.pdf`, we recommend **using Codex (GPT models) to run `Sivia` at Stage 10** to generate method overview figures and editable `.pptx` / `draw.io` assets before dropping the exported PDF/PNG back into `paper/figures/`—in practice, GPT still holds an edge in scientific diagramming and visual layout generation.
 
 ---
 
@@ -201,7 +205,7 @@ export OPENALEX_EMAIL="you@university.edu"      # Joins OpenAlex polite pool
 
 ### 2. Open in Claude Code, Codex, or Antigravity
 
-Open the `ResearchFlow/` folder in your coding agent. It automatically loads [`AGENTS.md`](AGENTS.md) / [`CLAUDE.md`](CLAUDE.md) and routes to the active stage skill.
+Open the `ResearchFlow/` folder in your coding agent. It automatically loads [`AGENTS.md`](AGENTS.md) / [`CLAUDE.md`](CLAUDE.md) and routes to the active stage skill *(in practice we run the main workflow and iterative optimizations with **Gemini Carbon**, and switch to **Codex / GPT** in Stage 10 when invoking `Sivia` for method diagrams)*.
 
 #### Mode A — Start from a Broad Research Direction (`Stage 1 → 4`)
 ```text
