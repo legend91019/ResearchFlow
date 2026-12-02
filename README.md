@@ -43,7 +43,7 @@
 | **🧪 Compute-Gated `Gate 0` Pilot** | Confirms compute upfront (never silently taxing the local host), tests flexible single-factor controls on representative validation splits (`05_pilot_report.md`), and enforces a **max-2-refinement circuit breaker** escalating back to Stage 4 Idea Review. | Burning 150 GPU-hours on an empirically dead idea or overfitting thresholds on tiny toy slices. |
 | **🛡️ 4D Preflight, Canary & Audit Lock** | 3-slice vertical coding, 4D hardware guards, Gate 2 deterministic wall-clock multiplication (`run_matrix.py estimate` blocking `>25%` budget overruns & `>120m` monoliths), breadth-first `--canary` first-seed waves, and SHA-256 `audit_lock.json`. | 4x runtime blowups from hidden holdout loops, 12-hour uninterruptible monolith jobs, and post-audit silent code drift. |
 | **📊 Zero-Token Live Kanban & 4-Lock Audit** | Exclusive workspace-port `exp_dashboard.py` with inner step heartbeats (`live_progress.json`) & `remote_gpu.py wait` (zero `schedule` polling), paired with 4-lock `audit_exp.py` (`--replot --strict-provenance --require-table-evidence`). | Port hijacking across workspaces, frozen `0/20` progress bars, context-exploding timer wakeups, and LLM-fabricated plots/tables. |
-| **📝 Style-Locked LaTeX & Bib Audit** | Subagent-profiled peer `.tex` writing conventions, 100% API-resolved `.bib` (`bib_tool.py` anti-chimeric & claim-entailment audit), SHA-256 style-locked conference templates (`audit_paper.py`), `% @evidence` tables, `pdftoppm` visual page audit, and seamless [Sivia](https://github.com/exsinger-hub/Sivia) overview diagram workflow. | Hallucinated/chimeric citations, lossy Markdown-to-LaTeX mangling, desk-reject `\vspace{-...}` hacks, overclaiming, and blind PDF overflows. |
+| **📝 Style-Locked LaTeX & Lean Context** | Subagent-profiled peer `.tex` conventions, 100% API-resolved `.bib` + 1-line `cite_keys.md` (`bib_tool.py`), lean 4-file Stage 9 context, SHA-256 style-locked templates (`audit_paper.py`), `% @evidence` tables, subagent-isolated `page-*.png` visual audit, and [Sivia](https://github.com/exsinger-hub/Sivia) diagram workflow. | Hallucinated/chimeric citations, multi-page PNG token bloat, desk-reject `\vspace{-...}` hacks, overclaiming, and blind PDF overflows. |
 
 ---
 
@@ -89,8 +89,8 @@ Most open-source "autonomous research" pipelines promise *"One Command → One F
 ```mermaid
 flowchart TB
     Human["👤 Human Researcher<br/>Scope & Idea Challenges · Compute Negotiation · Outline Sign-Off & Final Polish"]
-    Host["🧠 Host Coding Agent (Claude Code / Codex / Antigravity)<br/>JIT Line-Range Reasoning · Modular Plugin Coding · Unified-Context LaTeX Drafting"]
-    Kanban["📊 Local Live Kanban (exp_dashboard.py)<br/>http://127.0.0.1:8765 · Zero Agent Tokens"]
+    Host["🧠 Host Coding Agent (Claude Code / Codex / Antigravity)<br/>JIT Line-Range Reasoning · Modular Plugin Coding · Lean 4-File LaTeX Drafting"]
+    Kanban["📊 Local Live Kanban (exp_dashboard.py)<br/>Exclusive Port (8765–8964) · Heartbeat · Zero Agent Tokens"]
 
     subgraph Protocol["📜 Stage-Scoped Protocol & Skills"]
         Const["AGENTS.md / CLAUDE.md<br/>4-Way Evidence · Anti-Accretion · Inspect-Only · Style-Lock Rules"]
@@ -103,7 +103,7 @@ flowchart TB
         Sub1["Survey, 4-Angle Search & L1–L3 Reader Subagents"]
         Sub2["Blind Critical Reviewer (Stage 4)"]
         Sub3["Experiment Setup & Code-to-Claim Auditors (Stage 6 & 7A)"]
-        Sub4["Venue Writing Profiler & Claim/Citation Auditors (Stage 8 & 10)"]
+        Sub4["Venue Writing Profiler, Claim/Citation & Visual Layout Auditors (Stage 8 & 10)"]
     end
 
     subgraph Tools["⚙️ Zero-Dependency Python Stdlib CLIs (scripts/)"]
@@ -157,9 +157,9 @@ Each stage loads **only one active `SKILL.md`** and persists clean state files t
 
 | Stage | Skill | Core Mechanism & Human Touchpoints (`⏸️`) | Output Artifact |
 | :--- | :--- | :--- | :--- |
-| **Stage 8**<br/>Style Profile & Outline | [`paper-stage8-outline`](skills/paper-stage8-outline/SKILL.md) | Spawns `Writing Conventions Subagent` to dissect 3–5 peer top-venue `.tex` sources (`stage8_writing_conventions.md`); resolves 100% API-verified `references.bib` + `bib_provenance.json` via `bib_tool.py` (with preprint-to-venue upgrades); enforces strict pre-writing Claim-Evidence grounding & unified notation in `08_paper_outline.md`. `⏸️` **Signs off narrative & venue**. | `08_paper_outline.md`<br/>`paper/references.bib`<br/>`stage8_writing_conventions.md` |
-| **Stage 9**<br/>Modular LaTeX Draft | [`paper-stage9-drafting`](skills/paper-stage9-drafting/SKILL.md) | Initializes built-in (`neurips`/`iclr`/`icml`/`cvpr`/`acl`/`arxiv`) or `custom` template with SHA-256 `.template_lock.json` & anti-desk-reject `AGENTS.md`; builds `% @evidence`-bound `tables/*.tex`; drafts modular `sections/*.tex` in a unified shared context; passes 4-step `pdflatex + bibtex` compilation. | `paper/main.pdf` (v1)<br/>`paper/sections/*.tex`<br/>`paper/tables/*.tex` |
-| **Stage 10**<br/>Visual & Blind Polish | [`paper-stage10-polish`](skills/paper-stage10-polish/SKILL.md) | `⏸️` *(Recommended)* Feeds draft `paper/main.pdf` to external **[Sivia](https://github.com/exsinger-hub/Sivia)** skill for editable `.pptx/.drawio` + high-res method overview figures; runs `bib_tool.py verify --extract-claims` (anti-chimeric check); spawns `Claim, Citation & Peer-Review Blind Auditor`; executes localized edits + `pdftoppm` page-by-page multimodal visual layout inspection. | `paper/main.pdf` (final)<br/>`09_paper_audit.md`<br/>`stage10_paper_review.md` |
+| **Stage 8**<br/>Style Profile & Outline | [`paper-stage8-outline`](skills/paper-stage8-outline/SKILL.md) | Spawns `Writing Conventions Subagent` to dissect 3–5 peer top-venue `.tex` sources (`stage8_writing_conventions.md`); resolves 100% API-verified `references.bib` + compact `cite_keys.md` + `bib_provenance.json` via `bib_tool.py`; locks Claim-Evidence grounding & unified notation in `08_paper_outline.md`. `⏸️` **Signs off narrative & venue**. | `08_paper_outline.md`<br/>`paper/references.bib`<br/>`paper/cite_keys.md` |
+| **Stage 9**<br/>Modular LaTeX Draft | [`paper-stage9-drafting`](skills/paper-stage9-drafting/SKILL.md) | Initializes built-in (`neurips`/`iclr`/`icml`/`cvpr`/`acl`/`arxiv`) or `custom` template with SHA-256 `.template_lock.json` & anti-desk-reject `AGENTS.md`; builds `% @evidence` `tables/*.tex`; drafts modular `sections/*.tex` over a **lean 4-file core context** (JIT `04/05/06`); passes 4-step compilation. | `paper/main.pdf` (v1)<br/>`paper/sections/*.tex`<br/>`paper/tables/*.tex` |
+| **Stage 10**<br/>Visual & Blind Polish | [`paper-stage10-polish`](skills/paper-stage10-polish/SKILL.md) | `⏸️` *(Recommended)* Feeds draft `paper/main.pdf` to **[Sivia](https://github.com/exsinger-hub/Sivia)** for editable `.pptx/.drawio` + overview figures; runs `bib_tool.py verify --extract-claims`; spawns `Claim/Citation Blind Auditor` + **`Visual Layout Inspector Subagent`** (isolating `page-*.png` outside the main window). | `paper/main.pdf` (final)<br/>`09_paper_audit.md`<br/>`stage10_layout_audit.md` |
 
 > 🎨 **Recommended Companion Skill for Method Overview Figures (Figure 1)**:
 > For publication-grade architecture and mechanism illustrations, we strongly recommend pairing ResearchFlow Stage 10 with **[Sivia (`exsinger-hub/Sivia`)](https://github.com/exsinger-hub/Sivia)**—feed your compiled Stage 9 `paper/main.pdf` into Sivia to generate source-grounded visual drafts and editable PowerPoint (`.pptx`) / `draw.io` figures, then drop the exported PDF/PNG back into `paper/figures/` before the final layout audit.
@@ -216,7 +216,7 @@ and jump directly into Stage 2 4-angle deep search and L1–L3 paper mapping.
 ```
 
 #### Transitioning into Pilot, Execution & Paper Synthesis (`Stage 5 → 10`)
-> **Context Hygiene Tip**: Open a fresh chat window (or run `/compact`) at major phase boundaries (`04_handoff.md` → Stage 5/6, `exp_manifest.json` → Stage 7A, `07_exp_results.md` → Stage 8, and `08_paper_outline.md` → Stage 9)!
+> **Context Hygiene Tip**: Open a fresh chat window (or run `/compact`) at the 4 standard handoff boundaries: `04_handoff.md` → Stage 5, `exp_manifest.json` → Stage 7A, `audit_lock.json` → Stage 7B (clearing coding/debug logs), and `07_exp_results.md` → Stage 8 (plus `08_paper_outline.md` → Stage 9)!
 ```text
 Read workspaces/ortho_cl/07_exp_results.md and follow ResearchFlow Stage 8 to profile peer writing conventions,
 build the verified bibliography, and draft 08_paper_outline.md targeting ICML.
@@ -268,6 +268,7 @@ python scripts/audit_paper.py audit --paper-dir workspaces/demo/paper --workspac
 
 ```text
 workspaces/ortho_cl/
+├── .compute_policy.json · .dashboard.json # Persisted Stage 4 sim target & exclusive Kanban port
 ├── 01_scope.md                         # Taxonomy, compute envelope, locked A→B→C branch
 ├── 02_paper_map.md                     # Temporal lineage, confound matrix, benchmark index
 ├── 03_idea_discussion.md               # Verified facts vs. assumptions, minimal novel core
@@ -281,21 +282,21 @@ workspaces/ortho_cl/
 │   ├── figure_plan.md                  # Dual-track chart specification & JSON field bindings
 │   └── fig_e1.pdf / fig1_overview.pptx # Vector data plots & editable Sivia overview diagram assets
 ├── experiments/
-│   ├── exp_manifest.json               # Locked condition queue & evaluator SHA-256
+│   ├── exp_manifest.json               # Atomic <=120m condition queue, canary flags & sizing metadata
 │   ├── audit_lock.json                 # Stateful SHA-256 lock over audited runtime .py modules
-│   ├── eval_harness.py · runner.py     # Read-only evaluator & conditional-equivalent training loop
+│   ├── eval_harness.py · runner.py     # Read-only evaluator & heartbeat-emitting training loop
 │   ├── methods/ · plots/ · tests/      # Modular method plugins, zero-hardcode plots & claim tests
-│   └── results/ledger.jsonl            # Append-only run ledger with commit & invalidation history
+│   └── results/ledger.jsonl · live_progress.json # Append-only ledger (artifact SHA-256) & inner step heartbeat
 ├── paper/
 │   ├── AGENTS.md · .template_lock.json # Anti-desk-reject rules & official .sty/.cls/.bst SHA-256 hashes
 │   ├── main.tex · main.pdf             # Modular conference entry point & compiled manuscript
-│   ├── sections/ · tables/ · figures/  # Coherent section .tex files & % @evidence booktabs tables
-│   ├── references.bib · bib_provenance.json # 100% API-verified BibTeX & abstract provenance ledger
-│   └── page_previews/page-*.png        # 150-DPI rendered pages for multimodal layout inspection
+│   ├── sections/ · tables/ · figures/  # Lean-context section .tex files & % @evidence booktabs tables
+│   ├── references.bib · cite_keys.md · bib_provenance.json # Verified BibTeX, 1-line index & abstract ledger
+│   └── page_previews/page-*.png        # 150-DPI rendered pages inspected inside Visual Layout Subagent
 ├── search_logs/
-│   ├── stage2_search_audit.md · critical_review.md
+│   ├── stage2_search_audit.md · critical_review.md · critical_review_r2.md
 │   ├── stage6_exp_conventions.md · stage7a_code_audit.md
-│   └── stage8_writing_conventions.md · citation_claims_extract.md · stage10_paper_review.md
+│   └── stage8_writing_conventions.md · citation_claims_extract.md · stage10_paper_review.md · stage10_layout_audit.md
 └── papers/
     └── 2024_inflora/                   # Untouched arXiv .tex source/, official repo/, index.md & notes.md
 ```
@@ -306,11 +307,12 @@ workspaces/ortho_cl/
 
 ## 🗺️ Roadmap
 
-- [x] **Phase I — Evidence-Grounded Ideation & Literature Mapping (`v0.1`–`v0.2`)**
-- [x] **Phase II — Pilot Falsification & Subfield-Audited Experiment Design (`v0.3`)**
-- [x] **Phase III — 4D-Guarded Vertical-Slice Execution, Stateful Audit Locks & Live Kanban (`v0.3.2`)**
-- [x] **Phase IV — Peer-Profiled Paper Synthesis, Anti-Chimeric `.bib` Verification & Visual LaTeX Audit (`v0.4.0`)**
-- [ ] **Phase V — Cross-Domain End-to-End Benchmarking, Ideation Speedup & System Evaluation**
+- [x] **Phase I — Evidence-Grounded Ideation & Zero-Blind-Spot Literature Mapping (`v0.1`–`v0.2`)**
+- [x] **Phase II — `Gate 0` Pilot Falsification & Top-Venue-Audited Experiment Design (`v0.3`)**
+- [x] **Phase III — 4D-Guarded Vertical-Slice Execution, Canary Waves, Exclusive Heartbeat Kanban & 4-Lock Audit (`v0.3.2`–`v0.5.0`)**
+- [x] **Phase IV — Peer-Profiled Paper Synthesis, Lean Context Hygiene (`cite_keys.md`), Anti-Chimeric `.bib` & Subagent Visual Audit (`v0.4.0`–`v0.5.1`)**
+- [x] **Phase V-A — Concurrent Batch Literature CLIs, Stage 4 Compute Policy Reuse & 2-Round Delta Re-Audit (`v0.6.0`)**
+- [ ] **Phase V-B — System-Wide End-to-End Polish, Comparative Benchmarking & ResearchFlow Paper Evaluation**
 
 ---
 
