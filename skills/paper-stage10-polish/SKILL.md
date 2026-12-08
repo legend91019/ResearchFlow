@@ -1,64 +1,69 @@
 ---
 name: paper-stage10-polish
-description: Stage 10 of ResearchFlow Paper Synthesis. Integrates optional Sivia method-overview illustration from draft PDF, runs multi-source anti-chimeric .bib verification and Claim-Citation entailment extraction, dispatches an isolated Peer-Review & Fact Blind Auditor, inspects rendered PDF page PNGs via pdftoppm, and delivers camera-ready LaTeX + PDF.
+description: Stage 10 of ResearchFlow Paper Synthesis. Orchestrates the practical 3-step human-in-the-loop Sivia architecture figure workflow (Agent generates Sivia production prompt from draft PDF -> User generates raster image in web UI with iterative prompt tuning -> Agent reconstructs editable fig1_overview.pptx via Sivia for fine-tuning and vector PDF backfill), verifies official native .bib authenticity and Claim-Citation entailment, runs isolated blind & visual layout subagent audits, and delivers review-ready paper/main.pdf (v1).
 ---
 
-# Stage 10 — 架构图回填、引用/事实双盲审、PDF 视觉巡检与定稿交付 (`paper-stage10-polish`)
+# Stage 10 — 人机接力 `Sivia` 架构图、官方 `.bib`/事实双盲审与出厂视觉定稿 (`paper-stage10-polish`)
 
-本技能对已跑通初编的 `paper/` 工程执行最后一公里打磨：**衔接 `Sivia` 方法架构图制作、多库防“缝合怪”引用复核、正文引用句与真实摘要的一致性盲审、模拟顶会去 AI 味局部精修，以及基于真实渲染页面图像的版面巡检**，交付可直接投稿或上传 Overleaf / arXiv 的高质量源码与 PDF。
-
----
-
-## 一、Step 1（推荐交互环节）：基于初稿 `paper/main.pdf` 联动 `Sivia` 制作方法架构图
-
-1. **优先推荐搭配外部 [Sivia](https://github.com/exsinger-hub/Sivia) Skill（`design-scientific-figure`）**：
-   - 若宿主环境已安装 `Sivia`（或用户明确希望生成出版级 Overview 架构图），引导或调用 `Sivia` 直接读取 Stage 9 编译出的完整初稿 **`workspaces/<project>/paper/main.pdf`**（以及 `experiments/methods/*.py`），生成 Overview 视觉预览供用户审阅；
-   - 经用户确认（及按需导出可编辑 `.pptx` / `.drawio` 源文件存档至 `workspaces/<project>/figures/`）后，将最终高清矢量 `.pdf` 或 300+ DPI `.png` 放入 `workspaces/<project>/paper/figures/`，回填替换 `sections/*.tex` 中的 Figure 1 占位框，并核对图中全部数学符号与 `03_method.tex` 完全一致。
-2. **无外部生图插件时的无阻断回退**：
-   - 若宿主未安装 `Sivia` 且用户暂不需要外部制图，可按用户意愿编写清爽干净的原生 TikZ / 矢量结构图或保留用户自备插图，绝不阻塞后续核验与定稿。
+本技能对 Stage 9 初编通过的 `paper/main.pdf`（`v0`）执行送审前的最后一公里打磨：**落地高成功率的“Agent 出 `Sivia` 提示词 → 用户网页端生图调优 → Agent 转可编辑 `.pptx` 微调回填”三步架构图闭环、官方原生 `.bib` 防缝合怪复核、引用原句与真实摘要蕴含盲审，以及隔离子智能体逐页视觉巡检**，交付可直接送交外部多渠道 AI / 同行审稿的定稿 **`paper/main.pdf`（`v1`）**。
 
 ---
 
-## 二、Step 2：运行在线防“缝合怪”文献核验与引用-摘要配对抽取
+## 一、Step 1：人机协同三步接力制作 `Sivia` 方法架构图（Figure 1）
 
-执行多源不短路文献真实性核验（联查 CrossRef + Semantic Scholar + OpenAlex + arXiv，联合比对**标题相似度 + 作者姓氏重合度 + 年份**），并自动导出全文每一处 `\cite` 所在原句与被引文献真实摘要的对照包：
+编码智能体终端直接调生图接口往往效果不稳定且难控细节，而网页端多模态生图质量显著更高。因此，当搭配外部 **[Sivia](https://github.com/exsinger-hub/Sivia)** 制作方法原理图 / 模型架构图时，标准采用以下 **三步人机接力闭环**：
 
-```bash
-python scripts/bib_tool.py verify \
-  --bib workspaces/<project>/paper/references.bib \
-  --tex-dir workspaces/<project>/paper \
-  --workspace workspaces/<project> \
-  --out workspaces/<project>/search_logs/bib_verify_report.md \
-  --extract-claims workspaces/<project>/search_logs/citation_claims_extract.md
-```
-
-- 若检出任何 `METADATA_MISMATCH`（如“真作者 + 假标题 / 错年份 / 错绑 DOI”缝合怪引用）或 `UNVERIFIED_PHANTOM`（幽灵文献），必须通过 `bib_tool.py add` 重新查证真实文献替换，或删除不实引用，直至 `bib_tool.py verify` 返回 `PASS`。
-
----
-
-## 三、Step 3：派发隔离 `Claim, Citation & Peer-Review Blind Auditor` Subagent
-
-派生**零历史包袱的独立审查子智能体**（严禁由刚写完初稿的主窗口自己给自己打分走过场！），令其读取 `paper/main.tex`、`paper/sections/*.tex`、`paper/tables/*.tex`、`07_exp_results.md` 以及刚生成的 `search_logs/citation_claims_extract.md`，输出 **`workspaces/<project>/search_logs/stage10_paper_review.md`**：
-
-1. **Citation-to-Claim 语义蕴含逐条核查（杜绝虚假乱引与张冠李戴）**：
-   - 逐项核对 `citation_claims_extract.md` 中每处 `\cite*{key}` 所在的英文原句与该文献的真实摘要（及本地 `papers/<slug>/notes.md`）：判断被引文献是否**真实研究了该问题、提出了该机制或得出了正文所声称的结论**；凡属“乱贴金”或曲解前人原意的，逐条列出精确 `文件:行号` 与修正建议（改准表述或换引真正对口的已核实文献）。
-2. **Claim-to-Evidence 防过度吹牛审查（Anti-Overclaiming）**：
-   - 交叉比对 Abstract、Introduction 贡献点、Experiments 结论与 `07_exp_results.md`：严抓“把特定设定下的涨点吹成无条件普适领先”、“隐瞒混杂前提或负面边界（`07_exp_results.md` §5）”等夸大表述。
-3. **模拟顶会严苛审稿与文稿级可操作诊断**：
-   - 站在目标顶会资深审稿人视角，区分结构性硬伤与文稿表达缺陷，重点揪出：论证逻辑断层、数学符号未定义先使用、段落间生硬过渡、重复啰嗦句式及残留 AI 腔调，给出具体到章节段落的改写指南。
+1. **Step 1A — Agent 读初稿按 `Sivia` 规范生成生产级长提示词（`design-scientific-figure` `prompt-only`）**：
+   - Agent 读取 Stage 9 编译出的完整初稿 **`workspaces/<project>/paper/main.pdf`**（以及 `sections/03_method.tex`、`experiments/results/paper_numbers.json`）；
+   - 严格遵循 `Sivia` 的 `design-scientific-figure` 模板规范：选定匹配论点的完整 Overview 模板，逐区域精确定义数学符号（与 `03_method.tex` 100% 一致）、数据/梯度流向、内嵌定量指标（必须取自 `paper_numbers.json` 已核实口径）及禁画负路径（`negative_paths`，如禁画伪实验热力图或未实现的稠密矩阵）；通过模板非空白字符长度校验后，落盘 **`workspaces/<project>/figures/sivia_design_spec.json`** 与 **`workspaces/<project>/figures/sivia_production_prompt.txt`**；
+   - 向用户呈现提示词文件与简明构图分区说明，**停顿请用户复制提示词到生图效果最佳的网页端（如 ChatGPT / Gemini 网页版）生成架构图位图**。
+2. **Step 1B — 用户网页端生图发回 ↔ Agent 迭代调词闭环（`⏸️` 视觉构图锁定节点）**：
+   - 用户将网页端生成的图片发回对话窗口：
+     - **若构图或科学细节不满意**：用户直接指出不满意点（如局部拥挤、箭头回路绕乱、符号写错、配色失衡），Agent 在保持已认可区域不变的前提下定向修订 `sivia_production_prompt.txt`（再次校验完整长度，绝不偷懒改成三行简短增量指令）供用户重新生图；
+     - **若整体构图满意**：明确锁定视觉构图，经用户确认后进入下一步可编辑 PPTX 重建。
+3. **Step 1C — Agent 调 `Sivia` 重建可编辑 `.pptx` → 人机微调 → 导出矢量 `fig1_overview.pdf` 回填**：
+   - Agent 调用 `Sivia` 的 `recreate-scientific-figure`（配合 PowerPoint / WPS `edit-powerpoint-live` 或 `draw.io` 后端）将获批位图逐面板重建为**原生可编辑形状、连接线与独立数学文本框**；
+   - **永久归档可编辑源文件**：将生成的 **`workspaces/<project>/figures/fig1_overview.pptx`**（或 `.drawio`）保存在工作区 `figures/` 下（后续 Stage 11 万一调整核心统计口径或符号，可直接打开源文件秒改重导，告别“死图没法改字”！）；
+   - 由人类作者在 PowerPoint 中（或协同 Agent）做最后的公式上下标字号、对齐微调后，导出高清矢量 **`workspaces/<project>/paper/figures/fig1_overview.pdf`**，替换 `sections/*.tex` 中的 Figure 1 占位框。
+   - *（无 `Sivia` 时的无阻断回退：若环境未装 `Sivia` 且用户无需外部制图，可编写清爽原生 TikZ / 矢量结构图或放入用户自备插图，绝不阻塞后续核验。）*
 
 ---
 
-## 四、Step 4：按章节局部精修、真实 PDF 逐页视觉巡检与最终交付
+## 二、Step 2：官方原生 `.bib` 清洗核验与引用-摘要配对抽取
 
-1. **受控局部精修四不准（严防整篇重写坍缩）**：
-   - 根据 `stage10_paper_review.md` 使用局部编辑工具针对性修改 `paper/sections/*.tex` 具体段落：
-     ① **严禁整篇全文件推倒重写**导致细节丢失或篇幅缩水；
-     ② **严禁篡改任何实验数值**；
-     ③ **严禁手敲未经 `bib_tool.py` 核实的 `.bib` 条目**；
-     ④ **严禁触碰官方 `.sty/.cls/.bst` 或添加 `\vspace{-...}` 等违规缩版宏**（若正文超页，通过精炼冗余词句或将次要扩展内容移入 `sections/99_appendix.tex` 解决）。
-2. **真实 PDF 逐页光栅化与隔离式多模态视觉版面巡检（告别“只读 `.tex` 伪审稿”与主窗口图片堆积！）**：
-   - 先运行带页面渲染的终态确定性审计，将编译后的 `main.pdf` 导出为 `paper/page_previews/page-*.png`：
+1. **确保 `.bib` 100% 源自官方原生条目（必要时执行 `rebuild`）**：
+   - 若 `references.bib` 中存在早期混入的非规范条目，可运行 `python scripts/bib_tool.py rebuild --bib workspaces/<project>/paper/references.bib` 直取官方原生 `.bib`（遇百人团队报告生成的 `PLACEHOLDER_GOOGLE_SCHOLAR` 占位符，请用户贴入 Google Scholar `.bib` 并标 `% [manual_bib]`，切勿在条目外写含 `@` 的 `% @...` 注释，并核对模型代际防聚类串版）。
+2. **执行多源不短路防“缝合怪”校验与引用原句抽取**：
+   ```bash
+   python scripts/bib_tool.py verify \
+     --bib workspaces/<project>/paper/references.bib \
+     --tex-dir workspaces/<project>/paper \
+     --workspace workspaces/<project> \
+     --out workspaces/<project>/search_logs/bib_verify_report.md \
+     --extract-claims workspaces/<project>/search_logs/citation_claims_extract.md
+   ```
+   - 凡检出 `METADATA_MISMATCH`（真作者+假标题/错年份缝合怪）或未替换占位符，必须查证修正直至 `PASS`。
+
+---
+
+## 三、Step 3：派发隔离 `Claim, Citation & Anti-Self-Own Blind Auditor` Subagent
+
+派生**零历史包袱的独立审查子智能体**（严禁主窗口自己给自己走过场打分），读取 `paper/main.tex`、`paper/sections/*.tex`、`paper/tables/*.tex`、`07_exp_results.md` 与 `search_logs/citation_claims_extract.md`，输出 **`workspaces/<project>/search_logs/stage10_paper_review.md`**：
+
+1. **Citation-to-Claim 语义蕴含逐条核查**：逐句比对正文 `\cite*{key}` 声称的内容与该文献真实摘要（及本地 `notes.md`），揪出“乱贴金”、曲解前人机制或对强邻竞品仅丢裸 `\citep` 未写 1 句机制边界对比的段落。
+2. **Claim-to-Evidence 事实边界 & 反“防御性自爆（Self-Own）”双向审查**：
+   - 既抓“把局部优势吹成无条件普适突破”的过度吹牛（Overclaiming）；
+   - 也抓拉低审稿印象分的**防御性自爆（Self-Own）**——排查 `Abstract / Intro` 结尾是否有道歉尾巴、正文是否有 `"rather than a causal proof"` 自残免责句、`Limitations` 是否写成了 `(1)–(4)` 未跑实验扣分清单、`Method` 是否堆砌了底层缓冲常数、图注是否刷满多余 `(seed=42)`，以及正文是否丢出了指向 12 页截断线后的未定义符号。
+3. **文稿逻辑与可操作精修清单**：定位数学符号未定义先使用、分号前后多基线并列主语归属不清、生硬过渡与残留 AI 套话，给出精确到文件行号的改写建议。
+
+---
+
+## 四、Step 4：局部精修、隔离子智能体 `page-*.png` 视觉巡检与送审稿交付
+
+1. **受控局部精修四不准**：
+   - 依据 `stage10_paper_review.md` 局部修改 `paper/sections/*.tex`：① 严禁整文件重写导致篇幅坍缩；② 严禁脱离 `paper_numbers.json` 心算篡改实验数值；③ 严禁手敲未核实 `.bib`；④ 严禁触碰 `.sty/.cls/.bst` 或写 `\vspace{-...}`（控页一律靠精炼套话、消除段末 1–3 词孤行或次要细节下沉附录）。
+2. **四向数值一致性 + `pdftoppm` 逐页光栅化与隔离式视觉版面巡检（主窗口零大图堆积！）**：
+   - 运行六门禁（含 Gate 2B 裸数字漏标、同列切片混用、`\cref{tab:...}` 数值反查与 **`fig1_overview.pdf` 内嵌数字核对**）及页面渲染：
      ```bash
      python scripts/audit_paper.py audit \
        --paper-dir workspaces/<project>/paper \
@@ -66,12 +71,8 @@ python scripts/bib_tool.py verify \
        --render-pages --dpi 150 \
        --out workspaces/<project>/09_paper_audit.md
      ```
-   - **主窗口零大图堆积原则（Subagent-Isolated Visual Layout Check）**：**严禁在主对话窗口直接连续读取十几张 `page-*.png` 高清大图撑爆多模态上下文**！当 `paper/page_previews/page-*.png` 生成后，派生一次性隔离的 **`Visual Layout Inspector Subagent`**（如 `invoke_subagent(TypeName="self")` 或 `Task`；也可与 Step 3 盲审子智能体合并），在子窗口内逐页查看渲染图像（重点核查正文 `1..rf:body_end` 页及图表所在页）：
-     - 标题、长公式、三线表或图片是否冲出单/双栏边距；
-     - 浮动体（`figure` / `figure*` / `table` / `table*`）是否漂移错页、挤压正文留出半页空白，或缩至栏宽后图例/坐标轴字号模糊难辨；
-     - 正文末页（`rf:body_end` 所在页）是否既符合会议页数上限，又无“整页仅挂两行孤立文字”的失衡留白；
-   - 子智能体将具体页码与问题元素写入精简的 **`workspaces/<project>/search_logs/stage10_layout_audit.md`**（仅 15–30 行文字诊断单），主窗口**仅读取该文字清单**定位修改 `.tex` 或 `plots/*.py`（仅在对单个疑难图表复核时至多按需单看那 1–2 页图像）。
-3. **终审全绿交付**：
-   - 若视觉巡检后做了局部版面微调，重跑一遍 `bib_tool.py verify` 与 `audit_paper.py audit` 确认双 `PASS`；
-   - 按 `templates/09_paper_audit.md` 完善 **`workspaces/<project>/09_paper_audit.md`**，向人类研究者交付最终编译好的 `paper/main.pdf`、干净完整的 `paper/` LaTeX 源码目录及审计摘要。
-   - *后续迭代衔接*：若用户将 `paper/main.pdf` 送交外部多源 AI 或同行审稿并汇总意见至 `workspaces/<project>/external_reviews.md`，建议执行 `/compact` 或新开清爽会话进入 **Stage 11（`skills/paper-stage11-revision/SKILL.md`）** 完成去幻觉核查与分档修订。
+   - **主窗口零大图堆积原则**：派生一次性隔离 **`Visual Layout Inspector Subagent`** 在子窗口内逐页查看 `paper/page_previews/page-*.png`（重点核查 `Figure 1` 清晰度与字号、长公式掉号、宽表/图例文字重叠碰撞、浮动体漂移留白，以及 `rf:body_end` 末页双栏收尾平衡），输出 15–30 行精简文字诊断单 **`search_logs/stage10_layout_audit.md`** 供主窗口定点微调。
+3. **出厂全绿交付（`main.pdf` v1）与 Stage 11 衔接**：
+   - 微调后重跑 `bib_tool.py verify --offline` 与 `audit_paper.py audit` 确认双 `PASS` 且 0 关键数值错位告警；
+   - 更新 **`workspaces/<project>/09_paper_audit.md`**，向用户交付可直接送审的 `paper/main.pdf`（`v1`）。
+   - *后续多源外审衔接*：用户将 `paper/main.pdf` 发往各外部 AI 审稿渠道或同行评审并汇总为 `workspaces/<project>/external_reviews.md` 后，建议执行 `/compact` 或新开干净会话进入 **Stage 11（`skills/paper-stage11-revision/SKILL.md`）** 启动轻量快照保护与“每次 1–2 题”受控精修闭环。

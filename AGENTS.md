@@ -74,11 +74,11 @@
    - 主 Agent 需要查看某篇论文的公式、实验细节或代码实现时，**先读 `papers/<slug>/index.md`（仅数十行）定位文件路径与行号区间**，再用文件读取工具指定起止行号精确加载 **40–120 行**核心片段，禁止无差别整文件读取。
    - 若需要同时深度横向比对 3 个以上代码仓库的实现细节，派生临时阅读子智能体输出带行号引用的专项对比文件供主窗口读取。
 
-3. **阶段交接清窗与防压缩失忆（Anti-Compaction Hygiene — 四大标准换窗切点）**
-   - 每个课题独立存放在 `workspaces/<project_slug>/` 下，通过状态文档接力：`01_scope.md` → `02_paper_map.md` → `03_idea_discussion.md` → `04_handoff.md` → `05_pilot_report.md` → `06_exp_plan.md` → `07_exp_results.md` → `08_paper_outline.md` → `09_paper_audit.md`（及 `paper/main.pdf`，外审迭代 `10_revision_plan.md`）。
+3. **阶段交接清窗与防压缩失忆（Anti-Compaction Hygiene — 四大标准换窗切点与修订账本）**
+   - 每个课题独立存放在 `workspaces/<project_slug>/` 下，通过状态文档接力：`01_scope.md` → `02_paper_map.md` → `03_idea_discussion.md` → `04_handoff.md` → `05_pilot_report.md` → `06_exp_plan.md` → `07_exp_results.md` → `08_paper_outline.md` → `09_paper_audit.md`（及 `paper/main.pdf`，外审修订通过 `10_revision_plan.md` + `<15 KB` 由易到难进度账本 `10_revision_ledger.md` 接力）。
    - **严防单窗口跨全流程触发被动上下文压缩（Compaction）导致失忆瞎猜，100% 禁止自挂 `schedule` 盯梢后台训练**：
      - 短耗时远程任务（`<= 15–20 分钟` 冒烟/微基准）统一用 `remote_gpu.py wait` 在本地 Python 零 Token 阻塞等待；后台长耗时训练/实验（含 Stage 5 `Gate 0` 与 Stage 7B 正式队列）点火确认存活后**统一交由独占端口实时看板 `scripts/exp_dashboard.py` 监控，未经用户明确开口要求绝对禁止自设任何 `schedule` 定时器轮询**！
-     - 论文阶段读取轻量单行索引 `paper/cite_keys.md` 替代整本 `.bib`，且编译后 `page-*.png` 逐页多模态版面巡检统一交由隔离 Subagent 输出文字诊断单（严禁把十几张高清页面图直接堆进主窗口）。
+     - 论文阶段读取轻量单行索引 `paper/cite_keys.md` 替代整本 `.bib`，且编译后 `page-*.png` 逐页多模态版面巡检统一交由隔离 Subagent 输出文字诊断单（严禁把十几张高清页面图直接堆进主窗口）；Stage 11 外审修订严禁一口气全自动批量改写整篇论文，默认在主窗口按“每次 1–2 题”受控推进，每完成 1–2 道重型图表/全书核查题（或 4–6 道轻量文字题）落盘 `10_revision_ledger.md` 后主动提示 `/compact <下一指令>`，按行号局部查阅审稿意见实现零膨胀接力。
      - 在以下 **四大标准阶段切点**（及论文大纲/初稿节点）完成全部状态落盘后，必须醒目提示用户执行 `/compact` 或开启新会话窗口继续下一阶段：① **Stage 4 导出 `04_handoff.md` 后**（Idea → 实验）；② **Stage 6 锁定 `exp_manifest.json` 后**（设计 → 编码）；③ **Stage 7A 签发完 `audit_lock.json` 进入 Stage 7B 前**（清掉编码排障期十余万 Token 终端日志）；④ **Stage 7B 交付 `07_exp_results.md` 进入 Stage 8 前**（以及 Stage 8 大纲拍板进 Stage 9、Stage 9 初稿编译通过进 Stage 10 时按需清窗）。
 
 ---
@@ -114,13 +114,13 @@
 ### 第三板块：学术论文撰写、真伪核验、视觉精排与外审修订（Stage 8–11）
 9. **阶段 8 — 同方向顶会写法画像、真实 `.bib` 锁库与深度大纲对齐**（已有 `07_exp_results.md`，派生子智能体解剖同方向顶会 `.tex` 写法、调用 `bib_tool.py` 拉取真实 `.bib` 文献库、完成前置严格事实审查产出 `08_paper_outline.md` 并与用户对齐时）
    - 读取：`skills/paper-stage8-outline/SKILL.md`
-   - 配套确定性工具：`python scripts/bib_tool.py`（`import-workspace`、`add` 真实元数据与预印本转正入库，严禁 LLM 手敲 BibTeX）
-10. **阶段 9 — 模板保护初始化、统一上下文模块化 `.tex` 撰写与初稿编译**（`08_paper_outline.md` 已拍板，拷贝并锁定会议样式 `templates/latex/`、构建 `% @evidence` 三线表、在共享统一上下文中连贯撰写 `paper/sections/*.tex` 并编译首版完整 `paper/main.pdf` 时）
+   - 配套确定性工具：`python scripts/bib_tool.py`（`import-workspace`、`add`、`rebuild` 直取官方原生 `.bib`、自动预印本升顶会与超长作者 `PLACEHOLDER_GOOGLE_SCHOLAR` 占位机制，严禁 LLM 手敲或 JSON 拼接伪 BibTeX）
+10. **阶段 9 — 模板锁定、唯一数值源构建、模块化 `.tex` 撰写与初稿编译**（`08_paper_outline.md` 已拍板，拷贝并锁定会议样式 `templates/latex/`、构建图表与正文共用的唯一派生数值账本 `paper_numbers.json` 与 `% @evidence` 三线表、在精简 4 文件常驻上下文中遵循反“防御性自爆”文风撰写 `paper/sections/*.tex` 并编译首版初稿 `paper/main.pdf` `v0` 时）
     - 读取：`skills/paper-stage9-drafting/SKILL.md`
-    - 配套确定性工具：`python scripts/audit_paper.py`（`init-template` 样式哈希锁、`audit` 六门禁与四步编译自检）
-11. **阶段 10 — 架构图回填、引用/事实双盲审、PDF 视觉巡检与定稿交付**（首版 `paper/main.pdf` 已就绪，可选导入外部 `Sivia` 制作方法架构图回填、执行多库防缝合怪 `.bib` 核验与 Claim-Citation 句子盲审、利用 `pdftoppm` 逐页视觉巡检并交付最终论文时）
+    - 配套确定性工具：`python scripts/audit_paper.py`（`init-template` 样式哈希锁、`audit` 六门禁与四向数值一致性检查）
+11. **阶段 10 — 人机接力 `Sivia` 架构图、官方 `.bib`/事实双盲审与出厂视觉定稿**（初稿 `paper/main.pdf` `v0` 已就绪，通过“Agent 出 `Sivia` 生产级提示词 → 用户网页端生图迭代 → Agent 转可编辑 `fig1_overview.pptx` 微调回填矢量 `.pdf`”三步闭环制作架构图，执行防缝合怪 `.bib` 核验、事实/反自爆盲审与隔离 `page-*.png` 视觉巡检交付送审稿 `main.pdf` `v1` 时）
     - 读取：`skills/paper-stage10-polish/SKILL.md`
-    - 配套确定性工具：`python scripts/bib_tool.py verify`、`python scripts/audit_paper.py audit --render-pages`
-12. **阶段 11 — 外部多源审稿实证核查与分档论文修订**（将 `paper/main.pdf` 送交外部多源 AI 或同行审稿并汇总至 `external_reviews.md` 后，对照 `.tex`、定向 `page-*.png`、实验源码 `.py`、原始 JSON 数据与 `bib_provenance.json` 完成去幻觉四类归并，输出 `10_revision_plan.md` 三档高性价比修改路线图供用户拍板，并按“先实验、后文稿”复用既有门禁交付修订版论文时）
+    - 配套确定性工具：`python scripts/bib_tool.py`（`rebuild`/`verify`）、`python scripts/audit_paper.py audit --render-pages`
+12. **阶段 11 — 外部多源审稿实证核查、逐题受控精修与多轮定稿闭环**（将 `paper/main.pdf` 送交外部多源 AI 或同行审稿汇总至 `external_reviews.md` 后，先拍封顶 2 份的轻量快照 `audit_paper.py snapshot` 并启用 `--jobname main_rev` 免锁预览，执行六源实证核查产出位置映射合一表 `10_revision_plan.md` 与 `<15 KB` 由易到难账本 `10_revision_ledger.md`；在主窗口按“每次 1–2 题、先大白话讲透再落笔、同源刷新 `paper_numbers.json`、主动 `/compact` 清窗接力、反防御性自爆文风”完成 Stage 1 零算力精修与中间复测门，按需执行字节级对齐与同机轮询穿插计时的 Stage 2 靶向补训及结果反转全书叙事重构，通过六点冷眼 QA 与 `audit_paper.py promote` 一键转正清场或双轨导出 `paper_arxiv/` 与独立脱敏开源仓时）
     - 读取：`skills/paper-stage11-revision/SKILL.md`
-    - 配套确定性工具：`python scripts/bib_tool.py`、`python scripts/audit_paper.py`（若勾选实验项则复用 `remote_gpu.py` / `run_matrix.py` / `exp_dashboard.py` / `audit_exp.py`）
+    - 配套确定性工具：`python scripts/bib_tool.py`（`add`/`rebuild`/`verify`）、`python scripts/audit_paper.py`（`snapshot` / `audit --jobname main_rev` / `promote`；若勾选实验项则复用 `remote_gpu.py` / `run_matrix.py` / `exp_dashboard.py` / `audit_exp.py`）

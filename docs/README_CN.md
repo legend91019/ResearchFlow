@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <a href="../pyproject.toml"><img src="https://img.shields.io/badge/Version-v0.7.0-0ea5e9?style=flat-square" alt="Version 0.7.0"></a>
+  <a href="../pyproject.toml"><img src="https://img.shields.io/badge/Version-v0.7.1-0ea5e9?style=flat-square" alt="Version 0.7.1"></a>
   <a href="../LICENSE"><img src="https://img.shields.io/badge/License-MIT-f59e0b?style=flat-square" alt="MIT License"></a>
   <a href="https://www.python.org/"><img src="https://img.shields.io/badge/Python-3.10%2B-3776AB?style=flat-square&logo=python&logoColor=white" alt="Python 3.10+"></a>
   <a href="../pyproject.toml"><img src="https://img.shields.io/badge/Core_Deps-零第三方依赖_(纯标准库)-10b981?style=flat-square" alt="Zero Core Dependencies"></a>
@@ -38,7 +38,7 @@
 
 **ResearchFlow** 是一套原生运行在现代编码智能体宿主（**Claude Code**、**Codex**、**Antigravity**）之上的 **科研工作空间协议（Research Workspace Protocol）**。它摒弃了数万行脆弱的自造 Agent 循环，通过**按阶段加载的科研技能（Skills）**、**上下文隔离的独立审计子智能体**与**纯 Python 标准库确定性工具**，贯通从文献调研、极简 Idea 推演、远程多卡实验到顶会 LaTeX 论文成稿的完整闭环：
 
-| 七大核心能力 | ResearchFlow 具体机制 | 彻底解决的科研翻车痛点 |
+| 八大核心能力 | ResearchFlow 具体机制 | 彻底解决的科研翻车痛点 |
 | :--- | :--- | :--- |
 | **📖 一手源码并发零损挂载** | `fetch_paper.py`（支持 `--batch`、`--workers 4`、`--skip-existing`）多线程并发解包 arXiv `.tex` 源码与官方代码仓，生成精确到行号的 `index.md`。 | 告别“800 字摘要→卡片→综述”传话筒失真与单线程手搓脚本串行拉取耗时。 |
 | **🧭 零盲区并发文献召回** | `cite_graph.py` 支持多种子并发 S2 + OpenAlex **三桶时间均衡**、本地 `.bib` 二跳共引雷达（`--scan-bib`）与多词并发零延迟 arXiv 流（`--arxiv-recent`）。 | 杜绝漏检 0 引用最新撞车预印本、OpenReview 论文与负面反证研究。 |
@@ -46,12 +46,14 @@
 | **🧪 算力确认与防过拟合 `Gate 0`** | 开跑前强制确认算力（绝不擅占宿主本机），在代表性验证分布上做单因子可归因验证，并设**最多 2 轮修正熔断（超限回退 Stage 4 复审 Idea）**。 | 防止盲烧上百卡时跑死路，也杜绝在单一小验证切片上拧阈值过拟合。 |
 | **🛡️ 确定性估时 + 金丝雀 + 审计锁** | 三步纵向切片开发、四维护栏、Gate 2 `run_matrix.py estimate` 确定性卡时乘算（拦截 `>25%` 超支与 `>120m` 巨石包）、`--canary` 首种子早筛与 `audit_lock.json` 代码锁。 | 根治漏算留出集导致估时失真 4 倍、12 小时黑盒大包无法断点和脱审串版。 |
 | **📊 独占心跳看板与四重防编造审计** | `exp_dashboard.py` 自动分配课题独占端口并展示 `live_progress.json` 内层步级心跳（配合 `remote_gpu.py wait` 彻底禁用 `schedule` 盯梢），`audit_exp.py` 强制重绘与全表溯源。 | 消除跨课题端口静默劫持、`0/20` 进度冻结、定时器空烧百万 Token 与 LLM 编造图表数据。 |
-| **📝 顶会 `.tex` 画像与轻量零幻觉成文** | 子智能体解剖本方向锚点顶会 `.tex` 写法，`bib_tool.py` 真查入库并同步生成单行 `cite_keys.md`，Stage 9 仅常驻 4 份轻量文档，`audit_paper.py` 锁 `.sty` 哈希与 `% @evidence` 核数，隔离子智能体巡检 `page-*.png`，联动 [Sivia](https://github.com/exsinger-hub/Sivia) 出架构图。 | 根治手敲假引用/张冠李戴、多页 PNG 撑爆主窗口、违规 `\vspace{-...}` 缩版被 Desk-Reject、过度吹牛与盲编。 |
+| **📝 单一数值源与样式锁成文** | `build_paper_numbers.py` 输出唯一派生数值账本 `paper_numbers.json` 同源供给 `plots/*.py` 与 `% @evidence` `.tex`（禁绝 LLM 心算）；`bib_tool.py` 直取官方原生 `.bib` + `cite_keys.md`；三步人机接力 [Sivia](https://github.com/exsinger-hub/Sivia) 架构图（`提示词 → 网页端生图 → 可编辑 .pptx`）；Gate 2B 四向数值锁与隔离 `page-*.png` 版面巡检。 | 根治图表与正文聚合切片错配（单序 vs 多序均值）、`fig1_overview.pdf` 残留旧数字、JSON 拼接伪 `.bib`、多页 PNG 撑爆窗口与违规 `\vspace{-...}` Desk-Reject。 |
+| **🔄 逐题受控多源外审精修** | 封顶 2 份的 `<5 MB` 轻量滚动快照（`audit_paper.py snapshot`）+ `--jobname main_rev` 免锁预览 + `promote` 一键清场；六源核查产出位置映射合一表 `10_revision_plan.md` 与 `<15 KB` `Q01→QNN` `/compact` 账本 `10_revision_ledger.md`；**每次 1–2 题协同**、反“防御性自爆”文风、零算力中间复测门与云卡轮询穿插计时。 | 告别一口气乱改 25 处失控重写、PDF 阅读器文件锁崩溃、备份垃圾塞满磁盘、讨好式“自爆”降分，以及盲跑冗余多种子浪费 50%+ 卡时。 |
 
 ---
 
 ## 🔥 版本动态
 
+- **`v0.7.1` — Stage 9–11 论文成稿与精修全链路打通：三步 `Sivia` 人机架构图、四向跨图表数值锁、封顶轻量快照与“每次 1–2 题 + `/compact`”微循环**：完整凝练为期一周的 22 页顶会论文多轮外审精修实战（`15+` 份多源 AI 审稿、`1,137` 处 `% @evidence` 全绿），联动升级 [`paper-stage9-drafting`](../skills/paper-stage9-drafting/SKILL.md)、[`paper-stage10-polish`](../skills/paper-stage10-polish/SKILL.md)、[`paper-stage11-revision`](../skills/paper-stage11-revision/SKILL.md)、[`audit_paper.py`](../scripts/audit_paper.py) 与 [`bib_tool.py`](../scripts/bib_tool.py)：① **封顶轻量快照、免文件锁预览与自动清场**：为 `audit_paper.py` 新增 `snapshot`（只备纯文本与基准 PDF、跳过 PNG/日志，默认 `max_keep=2` 封顶 `<5 MB`）、`--jobname main_rev`（规避桌面阅读器锁死 `main.pdf`）与 `promote`（原子转正并自动清零 `main_rev.*` 临时文件）；② **唯一派生数值源（`paper_numbers.json`）与 Gate 2B 四向跨产物数值校验**：强制预先由脚本统一算出表格主值与正文差值/加速比/单位/$p$ 值同源喂给绘图与 `.tex`，并在 `audit_paper.py` 新增**正文裸经验浮点数漏标告警**、**同表同列无角标切片混用检测**、**`\cref{tab:...}` 句子数值跨表反查**及**矢量图 PDF（含 `fig1_overview.pdf`）内嵌旧数字孤岛检测**；③ **Stage 10 落地的三步人机接力 `Sivia` 制图流**：贴合真实多模态体验——Agent 读初稿 PDF 按 `Sivia` 模板生成长提示词 → 用户网页端高质量生图并交互调词 → Agent 调 `Sivia` 重建永久归档的可编辑 `figures/fig1_overview.pptx` 供微调导出矢量 `.pdf`；④ **“每次 1–2 题 + `/compact`”进度账本、反“防御性自爆”护栏与官方原生 `.bib` 重整（`bib_tool.py rebuild`）**：以位置映射合一表 `10_revision_plan.md` 搭配 `<15 KB` 账本 `10_revision_ledger.md` 实现高频 `/compact` 零失忆接力，固化五大反自残/抗 12 页截断文风红线、Stage 1 收官零算力中间复测门、云卡轮询穿插计时、六点冷眼 QA，以及直取官方原生 `.bib` + `PLACEHOLDER_GOOGLE_SCHOLAR` / `% [manual_bib]` 机制。
 - **`v0.7.0` — 外部多源审稿轻量实证核查与分档论文修订（`Stage 11`）**：基于真实课题多源 AI 审稿与改稿实战，打通定稿后的迭代增强闭环（[`paper-stage11-revision`](../skills/paper-stage11-revision/SKILL.md)）：① **五源本地实证核查与四类归并表单（`10_revision_plan.md`）**：当用户将多渠道审稿意见汇总至 `external_reviews.md` 后，引导宿主 LLM 并行核对 `.tex`、被点名的那几页 `page-*.png`、真实实验代码 `experiments/*.py`、盘上现成未报 JSON 遥测数据及 `bib_provenance.json` + 外部竞品真伪检索，清晰剥离**多源共识靶点**、**单个模型精准抓出的隐蔽实锤（防被票数淹没）**、**越界索求（严守奥卡姆反缝合红线）**与**审稿 OCR/知识截断幻觉**，输出零算力/极低算力/冲高分三档路线图供用户一句话拍板；② **浮点等价优化免废账本与既有门禁复用**：明确纯工程提速（如步级权重缓存）经 2 步输出/梯度等价单测后可直接记入 `compatible_commits` 保留全部原精度账本，文稿修订强制跨章节同步口径并复用 `bib_tool.py` / `audit_paper.py` 门禁；③ **BibTeX 与 `cleveref` 细节防呆**：修复 `bib_tool.py` 重复入库时的缩略词多重花括号嵌套与机构作者冒号切裂（`Qwen :` → `{Qwen}`），在全部 6 套会议模板内置 `\AddToHook` `\crefalias`（根治 `\cref{prop:...}` 错印为 `Theorem`），并在 `audit_paper.py` 补充 `.bbl` 脏字与 Stage 11 内部词防泄露检查。
 - **`v0.6.0` — Idea 板块（`Stage 1 → 4`）耗时深度提速、耦合仿真算力一次性确认与两轮靶向增量复审**：在不牺牲文献召回率、`L2/L3` 原文代码深度与耦合证伪严谨性的前提下，精准铲除多轮实战剖析定位出的三大时间黑洞：① **Stage 4 前置耦合仿真确认与循环复用（`.compute_policy.json`）**：区分 `<=10s` 纯代数快检与 `>15s` 耦合状态机模拟，首次进入 Stage 4 时暂停请用户一次性确认是否运行及目标位置（`skip_heavy_sim` / `local_cpu` / `local_gpu` / `remote_gpu`），落盘 `.compute_policy.json` 供后续返修循环自动复用，并强制张量向量化与 `<=180s` 硬上限（彻底杜绝上千行纯 Python 慢循环卡死本机 CPU 一小时）；② **首轮全量盲审 vs. 次轮靶向增量与级联回归复审（最多 2 轮封顶）**：废除返修轮“从零重搜全网 + 重读 20 篇未改动论文”的教条，改为传入《变更与删减对照表（Delta Summary）》聚焦反打补丁核查、新增算子靶向查重与全链路耦合回归验算，将纯真实数据经验强弱疑问交由 Stage 5 `Gate 0` 真机裁决；③ **原生并发批处理 CLI 与 Stage 2 单通管线**：升级 [`fetch_paper.py`](../scripts/fetch_paper.py)（`--batch`、多 `--arxiv`、`--workers 4`、`--skip-existing`、`--before-date`）与 [`cite_graph.py`](../scripts/cite_graph.py)（多种子并发合图 + 多词并发 `--arxiv-recent` 自动去重），由单个 `Deep Search & Fetch Subagent` 一通完成检索、并发解包与 `--scan-bib` 补漏。
 - **`v0.5.1` — 论文撰写板块（`Stage 8 → 10`）主窗口上下文极致瘦身**：① [`bib_tool.py`](../scripts/bib_tool.py) 在入库时自动同步生成单行极简速查表 `paper/cite_keys.md`，排大纲与写正文免读数百行 `.bib` 源码；② Stage 9 收紧为仅常驻 4 份轻量核心文件（`08_paper_outline.md` + `07_exp_results.md` + `stage8_writing_conventions.md` + `cite_keys.md`），其余 `04/05/06` 与源码一律按需局部查阅（JIT），避免重复膨胀与早期废案命名污染；③ Stage 10 将 `page-*.png` 编译后逐页视觉版面巡检拆入一次性隔离 `Visual Layout Inspector Subagent` 输出精简文字诊断单，彻底实现主窗口零大图堆积。
@@ -78,10 +80,11 @@
 - **显存不足时静默改坏科学公平性**：遇到 `CUDA OOM` 直接把 `batch_size` 砍半却不翻倍 `grad_accum_steps`，或把统计/投影钩子误绑在微步上，悄悄改变了优化语义；
 - **千行单文件大泥球与“先审后改脱审”**：把十几个基线塞进一个 1,600 行的 `if/elif` 脚本，先做完代码审查，后面为了修显存或提速大改几百行引发连环“改 A 坏 B”。
 
-### 3. 论文撰写与排版阶段的常见崩塌
-- **Markdown 正则转 LaTeX 毁版面 & 整篇重写丢细节**：先写 Markdown 再靠正则硬转 `.tex` 会毁掉 `\citet/\citep` 语法、复杂合并三线表与双栏浮动体；每轮审稿整篇重写又极易漏掉正确公式或导致篇幅坍缩；
-- **“缝合怪”假引用与过度吹牛（Overclaiming）**：大模型常把真实大佬名字嫁接到捏造标题上，或拿不相干的真论文乱贴金支撑自己的 Claim，把局部单点提升吹成普适突破；
-- **“只看 `.tex` 不看 PDF”的睁眼瞎排版与违规缩版**：不检查真实渲染页面，放任宽表冲出页边距，甚至乱塞 `\vspace{-4mm}` 或私改 `.sty` 触发顶会直接 Desk-Reject。
+### 3. 论文撰写与多轮审稿修订阶段的常见崩塌
+- **Markdown 正则转 LaTeX 毁版面 & 一次性批量改稿失控**：先写 Markdown 再硬转 `.tex` 会毁掉 `\citet/\citep`、复杂三线表与双栏浮动体；让 Agent 对着审稿意见一口气批量乱改 25 处，不仅让作者彻底失去把控，还会引发阅读器文件锁崩溃或满磁盘备份垃圾；
+- **跨图表 / 表格 / 正文 / 架构图的数值与切片错位**：即便单个数字真实存在，也极易出现“图画三序均值 `64.0%`、正文和图 1 写单序 `46.7%`”、同一表列混塞不同统计范围未标 `†`、或 Agent 心算加速比（`1.67×` vs `1.06×`）改完底表后前后失步；
+- **JSON 拼接伪 `.bib`、“缝合怪”假引与讨好式“防御性自爆（Self-Own）”降分**：拿 API JSON 拼 BibTeX 会把经典期刊印成会议论文、把 arXiv 年份配给顶会；而 Agent 为迎合严厉审稿人惯用的摘要结尾道歉、`"rather than a causal proof"` 免责句和 `(1)–(4)` 未跑实验 `Limitations` 清单，反而直接喂给审稿人扣分靶子；
+- **“只看 `.tex` 不看 PDF”的睁眼瞎排版与违规缩版**：不看渲染页图，放任重绘图标签撞线、宽表越界，甚至乱塞 `\vspace{-4mm}` 或私改 `.sty` 触发顶会直接 Desk-Reject。
 
 > **ResearchFlow 的核心权限准则 —— 工程自主权与科学决策权严格分离**：
 > Agent 拥有充分的**工程自主权**（免密部署环境、剖析算子瓶颈、断点恢复、确定性渲染矢量图表与 LaTeX 编译精排），但**绝不拥有越界的科学篡改权**——未经允许严禁占宿主本机跑模型、严禁手敲未核实的 `.bib`、严禁篡改官方 `.sty` 样式、严禁静默删种子/条件、严禁擅自杀掉或改动正在运行的在线实验。
@@ -119,7 +122,7 @@ flowchart TB
     subgraph Disk["💾 可追溯磁盘知识、实验与手稿资产 (workspaces/&lt;project&gt;/)"]
         D1["01_scope.md → 02_paper_map.md → 03_idea_discussion.md → 04_handoff.md"]
         D2["05_pilot_report.md → 06_exp_plan.md → 07_exp_results.md &amp; results/ledger.jsonl"]
-        D3["08_paper_outline.md → paper/ (sections/*.tex · references.bib · main.pdf) → 09_paper_audit.md → 10_revision_plan.md"]
+        D3["08_paper_outline.md → paper/ (paper_numbers.json · sections/*.tex · main.pdf) → 09_paper_audit.md → 10_revision_plan.md &amp; 10_revision_ledger.md"]
     end
 
     Human <--> Host
@@ -161,14 +164,14 @@ flowchart TB
 
 | 阶段 | 技能入口 | 核心防幻觉机制与人类交互节点（`⏸️`） | 核心落盘产物 |
 | :--- | :--- | :--- | :--- |
-| **阶段 8**<br/>写法画像与深度大纲 | [`paper-stage8-outline`](../skills/paper-stage8-outline/SKILL.md) | 派 `Writing Conventions Subagent` 精读本方向 3–5 篇锚点顶会 `.tex`（`stage8_writing_conventions.md`）；调用 `bib_tool.py` 真查入库并自动生成单行速查表 `cite_keys.md`；在 `08_paper_outline.md` 完成前置严格事实对齐与统一符号表。`⏸️` **确认论文故事线与目标会议模板**。 | `08_paper_outline.md`<br/>`paper/references.bib`<br/>`paper/cite_keys.md` |
-| **阶段 9**<br/>样式锁模块化 `.tex` | [`paper-stage9-drafting`](../skills/paper-stage9-drafting/SKILL.md) | 通过 `audit_paper.py init-template` 初始化内置或 `custom` 模板并锁定 `.sty` SHA-256；生成附 `% @evidence` 注释的三线表；在**仅常驻 4 份轻量文档（`04/05/06` 按需 JIT 查阅）**的干净上下文中连贯撰写 `sections/*.tex` 并跑通四步编译产出首版 PDF。 | `paper/main.pdf` (初稿)<br/>`paper/sections/*.tex`<br/>`paper/tables/*.tex` |
-| **阶段 10**<br/>架构图与双盲审精排 | [`paper-stage10-polish`](../skills/paper-stage10-polish/SKILL.md) | `⏸️` *（推荐）* 将初稿 `paper/main.pdf` 导入 **[Sivia](https://github.com/exsinger-hub/Sivia)** 生成可编辑架构图回填；运行 `bib_tool.py verify --extract-claims` 防缝合怪；派生事实/引用盲审员 + **`Visual Layout Inspector Subagent`（隔离巡检 `page-*.png`，主窗口零大图堆积）**。 | `paper/main.pdf` (终稿)<br/>`09_paper_audit.md`<br/>`stage10_layout_audit.md` |
-| **阶段 11**<br/>多源外审实证修订 | [`paper-stage11-revision`](../skills/paper-stage11-revision/SKILL.md) | 读取多源审稿汇总 `external_reviews.md`，并行对照 `.tex`、定向 `page-*.png`、`experiments/*.py`、盘上现成 JSON 遥测与 `bib_provenance.json` 甄别共识硬伤、单点神抓、越界索求与审稿幻觉，输出三档高性价比计划 `10_revision_plan.md`。`⏸️` **拍板修订项**后按先实验后文稿闭环交付。 | `10_revision_plan.md`<br/>`paper/main.pdf` (修订版) |
+| **阶段 8**<br/>写法画像与深度大纲 | [`paper-stage8-outline`](../skills/paper-stage8-outline/SKILL.md) | 派 `Writing Conventions Subagent` 精读本方向 3–5 篇锚点顶会 `.tex`（`stage8_writing_conventions.md`）；调用 `bib_tool.py` 直取官方原生 `.bib` 并生成单行速查表 `cite_keys.md`；在 `08_paper_outline.md` 完成前置严格事实对齐与统一符号表。`⏸️` **确认论文故事线与目标会议模板**。 | `08_paper_outline.md`<br/>`paper/references.bib`<br/>`paper/cite_keys.md` |
+| **阶段 9**<br/>单一数值源与初稿 | [`paper-stage9-drafting`](../skills/paper-stage9-drafting/SKILL.md) | `audit_paper.py init-template` 锁定 `.sty` SHA-256；前置生成图表与 `.tex` 同源读取的**唯一派生数值账本 `paper_numbers.json`（禁绝 LLM 心算）**；在**仅常驻 4 份轻量文档**的上下文中内嵌 Figure 1 真实占位框与反自爆护栏撰写 `sections/*.tex`，通过六门禁 + 四向数值自检产出初稿 `v0`。 | `paper/main.pdf` (`v0`)<br/>`results/paper_numbers.json`<br/>`paper/sections/*.tex` |
+| **阶段 10**<br/>三步 `Sivia` 与内审 | [`paper-stage10-polish`](../skills/paper-stage10-polish/SKILL.md) | `⏸️` **三步人机接力 [Sivia](https://github.com/exsinger-hub/Sivia) 架构图**：Agent 读 `main.pdf` (`v0`) 出 `sivia_production_prompt.txt` → 用户网页端高质量生图并交互调词 → Agent 调 `Sivia` 重建永久归档的可编辑 `figures/fig1_overview.pptx` 与矢量 `fig1_overview.pdf`；运行官方 `.bib` 校验、反自爆事实盲审与隔离 `page-*.png` 版面巡检交付送审稿 `v1`。 | `paper/main.pdf` (`v1`)<br/>`figures/fig1_overview.pptx`<br/>`09_paper_audit.md` |
+| **阶段 11**<br/>多源外审受控精修 | [`paper-stage11-revision`](../skills/paper-stage11-revision/SKILL.md) | 拍封顶 2 份的轻量快照 `snapshot` + `--jobname main_rev` 免锁预览；六源核查产出位置映射合一表 `10_revision_plan.md` 与 `<15 KB` `Q01→QNN` `/compact` 账本 `10_revision_ledger.md`。`⏸️` **每次 1–2 题协同**，严守同源改数 + Gate 2B 四向校验、反自爆修辞、零算力中间复测门、云卡轮询穿插计时、六点冷眼 QA 与 `promote` 自动清场（及 `paper_arxiv/` 双轨打包）。 | `10_revision_plan.md`<br/>`10_revision_ledger.md`<br/>`paper/main.pdf` (终稿) |
 
-> 🎨 **作者实操模型搭配经验与架构图绘制建议（`Gemini Carbon` + `Codex / Sivia`）**：
-> - **主流程实操与系统迭代（Stage 1–10）**：本项目的日常课题实操与工作流优化主要使用 **Gemini Carbon**（Antigravity）完成，在长链路文献推理与工程落地中表现非常稳健。
-> - **Stage 10 方法架构图绘制（推荐切 `Codex` 跑 [Sivia (`exsinger-hub/Sivia`)](https://github.com/exsinger-hub/Sivia)）**：在 Stage 9 产出首版完整 `paper/main.pdf` 后，建议在 **Stage 10 使用 Codex（GPT 模型）调用 `Sivia`** 生成方法原理图 / 模型架构图（支持导出原生可编辑 `.pptx` 或 `draw.io` 源文件，再将高清矢量 `.pdf`/`.png` 放回 `paper/figures/`）——实测在科研绘图与版式构图能力上还是 GPT 表现更好一点。
+> 🎨 **作者实操模型搭配与 Stage 10 `Sivia` 三步人机制图经验（`Gemini Carbon` + 网页端生图 + `Sivia`）**：
+> - **主流程实操与逐题改稿（Stage 1–11）**：本项目的日常课题推进、实验落地与多轮审稿逐题精修主要使用 **Gemini Carbon**（Antigravity）配合高频手动 `/compact` 完成，长链路推理与代码工程非常稳健。
+> - **Stage 10 方法架构图三步接力（[Sivia (`exsinger-hub/Sivia`)](https://github.com/exsinger-hub/Sivia)）**：编码 Agent 终端直接调生图模型往往效果较弱且难控细节。实测最高效的流程是：① 先让 Agent 读取 Stage 9 产出的 `paper/main.pdf`（`v0`），按 `Sivia`（`design-scientific-figure`）模板规范生成完整长提示词 `sivia_production_prompt.txt`；② 用户拿提示词去网页端（ChatGPT / Gemini 网页版）生图，不满意就把图发回给 Agent 说明痛点迭代调词；③ 位图构图满意后发给 Agent（推荐切用绘版表现更好的 `Codex / GPT` 跑 `Sivia` 的 `recreate-scientific-figure` / `edit-powerpoint-live`），重建为原生可编辑的 `figures/fig1_overview.pptx`，人工或协同微调公式上下标后导出高清矢量 `paper/figures/fig1_overview.pdf` 回填正文！
 
 ---
 
@@ -249,16 +252,19 @@ python scripts/audit_exp.py --manifest workspaces/demo/experiments/exp_manifest.
   --ledger workspaces/demo/experiments/results/ledger.jsonl --results-md workspaces/demo/07_exp_results.md \
   --replot --strict-provenance --require-table-evidence
 
-# 5. 真实文献库构建（自动预印本转正式会议版）与防“缝合怪”引用核验
+# 5. 官方原生真实文献库构建（自动预印本升正式顶会版、重整清洗与防“缝合怪”引用核验）
 python scripts/bib_tool.py import-workspace --workspace workspaces/demo
 python scripts/bib_tool.py add --bib workspaces/demo/paper/references.bib --id "arXiv:2106.09685"
+python scripts/bib_tool.py rebuild --bib workspaces/demo/paper/references.bib --workers 4
 python scripts/bib_tool.py verify --bib workspaces/demo/paper/references.bib \
   --tex-dir workspaces/demo/paper --extract-claims workspaces/demo/search_logs/citation_claims_extract.md
 
-# 6. 会议样式防篡改初始化与六门禁 LaTeX 编译/视觉版面审计
+# 6. 会议样式防篡改初始化、六门禁 + 四向数值一致性审计与封顶轻量修订快照
 python scripts/audit_paper.py init-template --workspace workspaces/demo --venue icml
+python scripts/audit_paper.py snapshot --workspace workspaces/demo --tag round1 --max-keep 2
 python scripts/audit_paper.py audit --paper-dir workspaces/demo/paper --workspace workspaces/demo \
-  --render-pages --dpi 150 --out workspaces/demo/09_paper_audit.md
+  --jobname main_rev --render-pages --dpi 150 --out workspaces/demo/09_paper_audit.md
+python scripts/audit_paper.py promote --workspace workspaces/demo
 ```
 
 <details>
@@ -276,16 +282,17 @@ workspaces/ortho_cl/
 ├── 07_exp_results.md                   # 附带 <!-- @evidence:... --> 溯源标签的完整实验结果报告
 ├── 08_paper_outline.md                 # 前置严格事实映射、全文统一符号表与逐节段落级大纲
 ├── 09_paper_audit.md                   # 终稿文献核验、% @evidence、样式锁与 PDF 视觉巡检报告
-├── external_reviews.md · 10_revision_plan.md # 外部多源审稿汇总与五源实证核查三档修订计划
+├── external_reviews.md · 10_revision_plan.md · 10_revision_ledger.md # 外审汇总、位置映射合一表单与 <15KB /compact 逐题账本
+├── paper_snapshots/                    # 封顶保留 2 份 (<5MB) 的轻量轮次快照（定稿可由 promote --prune-snapshots 清空）
 ├── figures/
-│   ├── figure_plan.md                  # 双轨实验图表设计说明书与数据源字段契约
-│   └── fig_e1.pdf / fig1_overview.pptx # 矢量实验数据图及 Sivia 可编辑方法架构图存档
+│   ├── figure_plan.md · sivia_production_prompt.txt # 双轨图表设计书与 Stage 10 Sivia 生产级长提示词
+│   └── fig_e1.pdf · fig1_overview.pptx # 矢量实验数据图及永久归档的 Sivia 原生可编辑架构图源文件
 ├── experiments/
 │   ├── exp_manifest.json               # <=120m 原子条件队列、canary 早筛标记与估时元数据
 │   ├── audit_lock.json                 # 绑定运行时 .py 文件 SHA-256 的状态化盲审锁
 │   ├── eval_harness.py · runner.py     # 只读同口径评测器与发射步级心跳的训练循环
 │   ├── methods/ · plots/ · tests/      # 模块化方法插件、零硬编码绘图脚本与机制单测
-│   └── results/ledger.jsonl · live_progress.json # 只增账本（含产出文件 SHA-256）与内层步级实时心跳
+│   └── results/ledger.jsonl · paper_numbers.json · live_progress.json # 只增账本、图表文稿同源派生数值账本与实时心跳
 ├── paper/
 │   ├── AGENTS.md · .template_lock.json # 防 Desk-Reject 红线与官方 .sty/.cls/.bst SHA-256 哈希锁
 │   ├── main.tex · main.pdf             # 模块化顶会主入口与编译定稿 PDF

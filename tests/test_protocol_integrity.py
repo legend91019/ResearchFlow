@@ -32,6 +32,7 @@ def test_required_protocol_files_exist() -> None:
         "templates/08_paper_outline.md",
         "templates/09_paper_audit.md",
         "templates/10_revision_plan.md",
+        "templates/10_revision_ledger.md",
         "templates/figure_plan.md",
         "templates/paper_note.md",
         "templates/search_audit.md",
@@ -151,7 +152,7 @@ def test_v05_experiment_hardening_invariants() -> None:
     s7a = (REPO_ROOT / "skills/exp-stage7a-coding/SKILL.md").read_text(encoding="utf-8")
     s7b = (REPO_ROOT / "skills/exp-stage7b-execution/SKILL.md").read_text(encoding="utf-8")
 
-    assert 'version = "0.7.0"' in pyproject
+    assert 'version = "0.7.1"' in pyproject
     assert "remote_gpu.py wait" in agents and "四大标准阶段切点" in agents and "cite_keys.md" in agents
     assert (
         "exp_dashboard.py" in s5
@@ -194,18 +195,55 @@ def test_v06_idea_speedup_invariants() -> None:
 
 def test_v07_stage11_revision_invariants() -> None:
     agents = (REPO_ROOT / "AGENTS.md").read_text(encoding="utf-8")
+    s9 = (REPO_ROOT / "skills/paper-stage9-drafting/SKILL.md").read_text(encoding="utf-8")
+    s10 = (REPO_ROOT / "skills/paper-stage10-polish/SKILL.md").read_text(encoding="utf-8")
     s11 = (REPO_ROOT / "skills/paper-stage11-revision/SKILL.md").read_text(encoding="utf-8")
     t10 = (REPO_ROOT / "templates/10_revision_plan.md").read_text(encoding="utf-8")
+    t10_ledger = (REPO_ROOT / "templates/10_revision_ledger.md").read_text(encoding="utf-8")
 
-    assert "paper-stage11-revision" in agents and "10_revision_plan.md" in agents
+    assert (
+        "paper-stage11-revision" in agents
+        and "10_revision_plan.md" in agents
+        and "10_revision_ledger.md" in agents
+        and "--jobname main_rev" in agents
+        and "paper_numbers.json" in agents
+    )
+    assert "paper_numbers.json" in s9 and "build_paper_numbers.py" in s9 and "Self-Own" in s9
+    assert (
+        "sivia_production_prompt.txt" in s10
+        and "fig1_overview.pptx" in s10
+        and "recreate-scientific-figure" in s10
+        and "Self-Own" in s10
+    )
     assert (
         "external_reviews.md" in s11
+        and "snapshot" in s11
+        and "promote" in s11
+        and "--jobname main_rev" in s11
+        and "paper_numbers.json" in s11
+        and "Gate 2B" in s11
         and "page-*.png" in s11
+        and "fig1_overview.pdf" in s11
         and "bib_provenance.json" in s11
         and "compatible_commits" in s11
         and "10_revision_plan.md" in s11
+        and "10_revision_ledger.md" in s11
+        and "每次 1–2 题" in s11
+        and "/compact" in s11
+        and "Self-Own" in s11
+        and "零算力中间复测门" in s11
+        and "轮询穿插计时" in s11
+        and "Cold-Eye" in s11
+        and "paper_arxiv" in s11
     )
-    assert "第一档" in t10 and "第二档" in t10 and "第三档" in t10
+    assert (
+        "第一档" in t10
+        and "第二档" in t10
+        and "第三档" in t10
+        and "第四档" in t10
+        and "对应送审论文精确位置" in t10
+    )
+    assert "Q01" in t10_ledger and "/compact" in t10_ledger and "main_rev.pdf" in t10_ledger
     for venue in ("arxiv", "neurips", "iclr", "icml", "cvpr", "acl"):
         main_tex = (REPO_ROOT / "templates" / "latex" / venue / "main.tex").read_text(encoding="utf-8")
         assert "\\crefalias{theorem}{proposition}" in main_tex

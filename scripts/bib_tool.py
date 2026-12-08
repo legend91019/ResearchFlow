@@ -30,6 +30,7 @@ import sys
 import time
 from typing import Any, Callable
 import urllib.parse
+import urllib.request
 import xml.etree.ElementTree as ET
 
 try:
@@ -114,8 +115,12 @@ class BibRecord:
     url: str = ""
     abstract: str = ""
     volume: str = ""
+    number: str = ""
     pages: str = ""
     publisher: str = ""
+    raw_official_bibtex: str = ""
+    raw_bibtex: str = ""
+    manual_reason: str = ""
     verified_source: str = ""
     verified_at: str = ""
 
@@ -238,13 +243,168 @@ def make_cite_key(authors: list[str], year: int, title: str, existing_keys: set[
     return f"{base}{n}"
 
 
+_JOURNAL_HINTS = (
+    "journal",
+    "transactions",
+    "proceedings of the national academy",
+    "pnas",
+    "nature",
+    "science",
+    "tmlr",
+    "jmlr",
+    "siam",
+    "ieee access",
+    "communications of the acm",
+    "annals of",
+    "reviews",
+    "letters",
+    "magazine",
+)
+
+_CONF_HINTS = (
+    "conference",
+    "iclr",
+    "neurips",
+    "neural information processing systems",
+    "nips",
+    "icml",
+    "cvpr",
+    "computer vision and pattern recognition",
+    "iccv",
+    "eccv",
+    "wacv",
+    "acl",
+    "emnlp",
+    "naacl",
+    "eacl",
+    "coling",
+    "aaai",
+    "ijcai",
+    "kdd",
+    "knowledge discovery and data mining",
+    "sigir",
+    "www",
+    "usenix",
+    "workshop",
+    "symposium",
+    "findings of",
+    "proceedings of",
+)
+
+_NON_PEER_REVIEWED_CONTAINERS = (
+    "arxiv",
+    "corr",
+    "ssrn",
+    "research square",
+    "authorea",
+    "techrxiv",
+    "biorxiv",
+    "medrxiv",
+    "preprints",
+    "hal",
+    "zenodo",
+)
+
+_WORKSHOP_HINTS = (
+    "workshop",
+    "symposium",
+    "companion",
+    "extended abstracts",
+    "student abstract",
+    "late-breaking",
+    "demo track",
+    "tutorial",
+)
+
+_DBLP_SHORT_VENUE_STUBS = {
+    "cvpr",
+    "iccv",
+    "eccv",
+    "wacv",
+    "nips",
+    "neurips",
+    "icml",
+    "iclr",
+    "acl",
+    "emnlp",
+    "naacl",
+    "eacl",
+    "coling",
+    "aaai",
+    "ijcai",
+    "kdd",
+    "sigir",
+}
+
+PLACEHOLDER_MARKER = "PLACEHOLDER_GOOGLE_SCHOLAR"
+
+
+def _is_workshop_venue(venue: str) -> bool:
+    low = venue.strip().lower()
+    if not low:
+        return False
+    if "@" in low:
+        return True
+    return any(wh in low for wh in _WORKSHOP_HINTS)
+
+
+def _normalize_unicode_for_latex(text: str) -> str:
+    """Normalize problematic Unicode hyphens/spaces and broken accent braces for 8-bit pdflatex/BibTeX."""
+    if not text:
+        return ""
+    out = (
+        text.replace("\u2010", "-")
+        .replace("\u2011", "-")
+        .replace("\u2012", "-")
+        .replace("\u2212", "-")
+        .replace("\u00a0", " ")
+        .replace("\u2009", " ")
+        .replace("\u202f", " ")
+    )
+    # Fix accidentally unescaped accent braces such as `{'a}` -> `{\'a}` (idempotent: `{\'a}` is untouched)
+    out = re.sub(r"\{'([A-Za-z])\}", r"{\\'\1}", out)
+    out = re.sub(r'\{\"([A-Za-z])\}', r'{\\"\1}', out)
+    out = re.sub(r"\{`([A-Za-z])\}", r"{\\`\1}", out)
+    out = re.sub(r"\{\^([A-Za-z])\}", r"{\\^\1}", out)
+    out = re.sub(r"\{~([A-Za-z])\}", r"{\\~\1}", out)
+    return out
+
+
+def _infer_published_entry_type(venue: str, current_type: str = "") -> str:
+    v = venue.strip().lower()
+    if not is_published_venue(v):
+        return "article"
+    if any(jh in v for jh in _JOURNAL_HINTS):
+        return "article"
+    if any(ch in v for ch in _CONF_HINTS):
+        return "inproceedings"
+    ct = current_type.lower().strip()
+    if ct in {"inproceedings", "article", "book", "incollection", "phdthesis"}:
+        return ct
+    return "article"
+
+
+def _canonicalize_venue_name(venue: str) -> str:
+    v = _normalize_unicode_for_latex(re.sub(r"\s+", " ", venue.strip()))
+    low = v.lower()
+    if low == "neural information processing systems":
+        return "Advances in Neural Information Processing Systems"
+    if low == "computer vision and pattern recognition":
+        return "Proceedings of the IEEE/CVF Conference on Computer Vision and Pattern Recognition (CVPR)"
+    if low == "knowledge discovery and data mining":
+        return "Proceedings of the ACM SIGKDD International Conference on Knowledge Discovery and Data Mining"
+    return v
+
+
 def _protect_title_acronyms(title: str) -> str:
-    """Wrap uppercase/mixed-case technical tokens (e.g. LoRA, VQ-VAE, 3DGS, LLM) in braces for BibTeX."""
-    cleaned = re.sub(r"\s+", " ", title.strip())
+    """Wrap uppercase/mixed-case technical tokens (e.g. LoRA, VQ-VAE, 3DGS, LLM) in braces idempotently.
+
+    Strictly preserves math spans `$...$` without touching colons, hyphens, or symbols inside math.
+    """
+    compact = re.sub(r"\s+", " ", title.strip())
 
     def _repl(match: re.Match[str]) -> str:
         word = match.group(0)
-        # Protect tokens with >=2 uppercase letters, internal caps (LoRA, ResNet), or digit+upper (3DGS)
         upper_cnt = sum(1 for ch in word if ch.isupper())
         has_internal_cap = any(ch.isupper() for ch in word[1:])
         has_digit_cap = any(ch.isdigit() for ch in word) and upper_cnt >= 1
@@ -252,61 +412,348 @@ def _protect_title_acronyms(title: str) -> str:
             return "{" + word + "}"
         return word
 
-    # Avoid touching math spans $...$; strip pre-existing non-macro word braces first so repeated runs stay idempotent
-    segments = re.split(r"(\$[^$]+\$)", cleaned)
+    segments = re.split(r"(\$[^$]+\$)", compact)
     out: list[str] = []
+    token_pat = re.compile(
+        r"(\{\\[`'\"^~=.uvHcdbkr]\s*\{?[A-Za-z]\}?\})"
+        r"|(\\[`'\"^~=.uvHcdbkr]\{[A-Za-z]\})"
+        r"|(\\[A-Za-z]+\{[^{}]*\})"
+        r"|(\{+([A-Za-z0-9][A-Za-z0-9\-]*)\}+)"
+    )
     for seg in segments:
         if seg.startswith("$") and seg.endswith("$"):
             out.append(seg)
         else:
-            unwrapped = re.sub(
-                r"(\\[A-Za-z]+\{[^{}]*\})|\{+([A-Za-z0-9][A-Za-z0-9\-]*)\}+",
-                lambda m: m.group(1) if m.group(1) else m.group(2),
-                seg,
+            norm_seg = _normalize_unicode_for_latex(seg)
+            # Collapse intra-word partial braces like `Lo{RA}` -> `LoRA` before re-protecting whole words
+            collapsed = re.sub(
+                r"([A-Za-z0-9]+)\{([A-Za-z0-9\-]+)\}([A-Za-z0-9]*)",
+                r"\1\2\3",
+                norm_seg,
             )
+            collapsed = re.sub(
+                r"\{([A-Za-z0-9\-]+)\}([A-Za-z0-9]+)",
+                r"\1\2",
+                collapsed,
+            )
+            placeholders: list[str] = []
+
+            def _stash_cmd(m: re.Match[str]) -> str:
+                if m.group(5) is not None:
+                    return m.group(5)
+                placeholders.append(m.group(0))
+                return f"@@LATEXCMD{len(placeholders) - 1}@@"
+
+            unwrapped = token_pat.sub(_stash_cmd, collapsed)
+            # Fix missing space after colon in prose titles such as `MLoRA:Continual` -> `MLoRA: Continual`
+            unwrapped = re.sub(r"([A-Za-z0-9]):([A-Za-z])", lambda m: f"{m.group(1)}: {m.group(2)}", unwrapped)
             esc = re.sub(r"(?<!\\)&", r"\&", unwrapped)
             esc = re.sub(r"(?<!\\)%", r"\%", esc)
-            out.append(re.sub(r"[A-Za-z0-9][A-Za-z0-9\-]*", _repl, esc))
+            protected = re.sub(r"[A-Za-z0-9][A-Za-z0-9\-]*", _repl, esc)
+            for idx, ph in enumerate(placeholders):
+                protected = protected.replace(f"@@LATEXCMD{idx}@@", ph)
+            out.append(protected)
     return "".join(out)
 
 
 def _escape_bib_value(val: str) -> str:
-    txt = re.sub(r"\s+", " ", val.strip())
+    txt = _normalize_unicode_for_latex(re.sub(r"\s+", " ", val.strip()))
     txt = re.sub(r"(?<!\\)&", r"\&", txt)
     txt = re.sub(r"(?<!\\)%", r"\%", txt)
     return txt
 
 
+def _normalize_pages(pages: str) -> str:
+    p = _normalize_unicode_for_latex(pages.strip()).replace("\u2013", "--").replace("\u2014", "--")
+    p = re.sub(r"\s*--+\s*", "--", p)
+    p = re.sub(r"^(\d+)\s*-\s*(\d+)$", r"\1--\2", p)
+    return p
+
+
+def _clean_bib_url(url: str, *, doi: str = "", arxiv_id: str = "") -> str:
+    u = url.strip()
+    if not u:
+        return ""
+    u = re.sub(r"^http://dx\.doi\.org/", "https://doi.org/", u, flags=re.I)
+    u = re.sub(r"^http://doi\.org/", "https://doi.org/", u, flags=re.I)
+    if "semanticscholar.org/paper/" in u.lower() or "api.openalex.org" in u.lower() or "openalex.org/W" in u:
+        if doi and not doi.lower().startswith("10.48550/arxiv."):
+            return f"https://doi.org/{doi}"
+        if arxiv_id:
+            return f"https://arxiv.org/abs/{arxiv_id}"
+        return ""
+    return u
+
+
+_LOWER_NAME_PARTICLES = {
+    "van",
+    "von",
+    "de",
+    "del",
+    "della",
+    "di",
+    "da",
+    "le",
+    "la",
+    "du",
+    "des",
+    "der",
+    "den",
+    "ten",
+    "ter",
+    "al",
+    "bin",
+    "ibn",
+}
+
+
+def _has_anomalous_person_casing(author_str: str) -> bool:
+    """Detect all-lowercase (`binghang lu`) or ALL-CAPS (`XUANZHAO DONG`) tokens without mutating names."""
+    s = author_str.strip()
+    if not s or s.lower() == "others" or (s.startswith("{") and s.endswith("}")):
+        return False
+    lower_words = s.lower().split()
+    if any(w in lower_words for w in ("team", "consortium", "collaboration", "authors", "collective")):
+        return False
+    for raw_tok in re.split(r"[\s,]+", s):
+        tok = raw_tok.strip(".")
+        if not tok or "\\" in tok or "{" in tok or "}" in tok:
+            continue
+        for sub in tok.split("-"):
+            if not sub or sub.lower() in _LOWER_NAME_PARTICLES:
+                continue
+            if sub.isalpha() and len(sub) >= 2 and sub.islower():
+                return True
+            if sub.isalpha() and len(sub) >= 4 and sub.isupper():
+                return True
+    return False
+
+
+def _detect_anomalous_authors(authors: list[str]) -> list[str]:
+    return [a for a in authors if _has_anomalous_person_casing(a)]
+
+
+def _reconcile_authors_with_official_sibling(
+    primary_authors: list[str],
+    sibling_authors: list[str],
+) -> list[str]:
+    """Replace anomalous OpenReview casing ONLY when an official sibling `.bib` of the same paper has exact case-insensitive match."""
+    if not primary_authors or not sibling_authors:
+        return primary_authors
+    sib_by_norm: dict[str, str] = {}
+    for sa in sibling_authors:
+        if not _has_anomalous_person_casing(sa):
+            norm_k = re.sub(r"\s+", " ", sa.strip()).lower()
+            sib_by_norm[norm_k] = sa.strip()
+            # Also index `First Last` <-> `Last, First`
+            if "," in sa:
+                last, first = [x.strip() for x in sa.split(",", 1)]
+                if first and last:
+                    sib_by_norm[f"{first} {last}".lower()] = f"{first} {last}"
+            else:
+                pts = sa.strip().split()
+                if len(pts) >= 2:
+                    sib_by_norm[f"{pts[-1]}, {' '.join(pts[:-1])}".lower()] = sa.strip()
+
+    reconciled: list[str] = []
+    for pa in primary_authors:
+        if _has_anomalous_person_casing(pa):
+            key = re.sub(r"\s+", " ", pa.strip()).lower()
+            if key in sib_by_norm:
+                reconciled.append(sib_by_norm[key])
+                continue
+        reconciled.append(pa)
+    return reconciled
+
+
 def _sanitize_bib_author(name: str) -> str:
-    """Clean trailing colons (e.g. `Qwen :`) and brace corporate/team names so BibTeX never renders `Qwen, :,`."""
-    raw = re.sub(r"\s+", " ", name.strip())
+    """Clean trailing colons (e.g. `Qwen :`) and brace corporate/team names without altering person-name casing."""
+    raw = _normalize_unicode_for_latex(re.sub(r"\s+", " ", name.strip()))
     if not raw:
         return ""
+    if raw.lower() == "others":
+        return "others"
     if raw.startswith("{") and raw.endswith("}"):
         return raw
-    cleaned = raw.strip(":").strip()
+    cleaned = raw.strip(":").strip().rstrip("*").strip()
     if not cleaned:
         return ""
     lower_words = cleaned.lower().split()
-    if ":" in raw or any(w in lower_words for w in ("team", "consortium", "collaboration", "authors")):
+    single_token_org = len(lower_words) == 1 and cleaned.lower() in {"qwen", "deepseek", "openai", "anthropic", "gemini", "mistral", "meta", "google"}
+    if ":" in raw or single_token_org or any(w in lower_words for w in ("team", "consortium", "collaboration", "authors", "collective")):
         return "{" + _escape_bib_value(cleaned) + "}"
     return _escape_bib_value(cleaned)
 
 
-def format_bibtex_entry(rec: BibRecord) -> str:
-    clean_authors = [a for a in (_sanitize_bib_author(x) for x in rec.authors) if a]
-    author_str = " and ".join(clean_authors) if clean_authors else "Unknown"
-    entry_type = rec.entry_type.lower().strip() or "article"
-    venue_clean = rec.venue.strip()
+def format_google_scholar_placeholder(rec: BibRecord, reason: str) -> str:
+    """Emit an explicit, compilable placeholder block instructing the user to paste BibTeX from Google Scholar."""
+    ck = rec.cite_key or "entry"
+    clean_title = _clean_latex_markup(rec.title) or "Unknown Title"
+    id_hint = f"arXiv:{rec.arxiv_id}" if rec.arxiv_id else (f"DOI:{rec.doi}" if rec.doi else "")
+    gs_query = f'"{clean_title}"' + (f" {rec.arxiv_id}" if rec.arxiv_id else "")
+    first_author = _sanitize_bib_author(rec.authors[0]) if rec.authors else "Unknown"
+    author_field = f"{first_author} and others" if len(rec.authors) > 1 else first_author
+    yr = str(rec.year) if rec.year > 0 else "2025"
+    note_detail = f" ({id_hint})" if id_hint else ""
+    return "\n".join(
+        [
+            f"% === [{PLACEHOLDER_MARKER}] reason: {reason} ===",
+            f"% Google Scholar search: {gs_query}",
+            f"% Action: Replace this entry with Google Scholar BibTeX (keep cite_key `{ck}`):",
+            f"@misc{{{ck},",
+            f"  author = {{{author_field}}},",
+            f"  title = {{[{PLACEHOLDER_MARKER.replace('_', r'\_')}] {_protect_title_acronyms(clean_title)}}},",
+            f"  year = {{{yr}}},",
+            f"  howpublished = {{TODO: Paste Google Scholar BibTeX{note_detail}}},",
+            "}",
+        ]
+    )
 
-    if is_published_venue(venue_clean):
-        conf_Hints = ("conference", "proceedings", "iclr", "neurips", "nips", "icml", "cvpr", "iccv", "eccv", "acl", "emnlp", "naacl", "aaai", "ijcai", "kdd", "sigir", "www", "usenix", "workshop")
-        if any(h in venue_clean.lower() for h in conf_Hints):
-            entry_type = "inproceedings"
-        elif entry_type not in {"inproceedings", "article", "book"}:
-            entry_type = "article"
-    else:
-        entry_type = "article"
+
+def sanitize_official_bibtex(
+    raw_bib: str,
+    cite_key: str,
+    *,
+    arxiv_id_fallback: str = "",
+    max_authors: int = 0,
+    author_override: list[str] | None = None,
+) -> str | None:
+    """Minimal, idempotent LaTeX compilation safety pass on an official `.bib` block.
+
+    Preserves full author lists and exact author casing by default (`max_authors=0`),
+    escapes bare `&`/`%` outside math/URL/DOI, and adapts arXiv `@misc` so `.bst` prints the arXiv ID.
+    """
+    parsed, _ = parse_bibtex(raw_bib)
+    if not parsed:
+        return None
+    e = parsed[0]
+    etype = e["entry_type"].lower().strip()
+    f = e["fields"]
+    title_raw = f.get("title", "").strip()
+    if not title_raw:
+        return None
+
+    raw_authors = list(author_override) if author_override is not None else parse_bib_authors(f.get("author", ""))
+    has_others = bool(re.search(r"\band\s+others\b", f.get("author", ""), flags=re.I))
+    clean_authors = [a for a in (_sanitize_bib_author(x) for x in raw_authors) if a]
+    if max_authors > 0 and len(clean_authors) > max_authors:
+        clean_authors = clean_authors[:max_authors] + ["others"]
+    elif has_others and (not clean_authors or clean_authors[-1] != "others"):
+        clean_authors.append("others")
+    author_str = " and ".join(clean_authors) if clean_authors else "Unknown"
+
+    eprint = f.get("eprint", "").strip() or arxiv_id_fallback.strip()
+    doi = f.get("doi", "").strip()
+    if not eprint and doi:
+        m_ax = re.search(r"10\.48550/arxiv\.(\d{4}\.\d{4,5})", doi, re.I)
+        if m_ax:
+            eprint = m_ax.group(1)
+    if not eprint:
+        m_corr = re.search(r"abs-(\d{4})-(\d{4,5})", raw_bib)
+        if m_corr:
+            eprint = f"{m_corr.group(1)}.{m_corr.group(2)}"
+
+    booktitle = _canonicalize_venue_name(f.get("booktitle", ""))
+    journal = _canonicalize_venue_name(f.get("journal", ""))
+
+    # Convert arXiv `@misc` or DBLP `CoRR` entries into `.bst`-compatible `@article` with `arXiv preprint`
+    if etype == "misc" and (eprint or f.get("archiveprefix", "").lower() == "arxiv"):
+        etype = "article"
+        if eprint and not journal:
+            journal = f"arXiv preprint arXiv:{eprint}"
+    elif journal.lower() in {"corr", "arxiv"} and eprint:
+        etype = "article"
+        journal = f"arXiv preprint arXiv:{eprint}"
+    elif booktitle:
+        etype = _infer_published_entry_type(booktitle, etype)
+        if etype == "article" and not journal:
+            journal, booktitle = booktitle, ""
+    elif journal:
+        etype = _infer_published_entry_type(journal, etype)
+        if etype == "inproceedings" and not booktitle:
+            booktitle, journal = journal, ""
+
+    # Strip redundant arXiv DataCite DOI so `.bst` does not print `arXiv:X` + `doi: 10.48550/arXiv.X` + `URL`
+    if doi.lower().startswith("10.48550/arxiv."):
+        doi = ""
+
+    url = _clean_bib_url(f.get("url", ""), doi=doi, arxiv_id=eprint)
+    if not url and not doi and eprint:
+        url = f"https://arxiv.org/abs/{eprint}"
+    # Avoid duplicate `doi: X. URL https://doi.org/X` in natbib `.bst` styles when `doi` is already present
+    if doi and url.lower().rstrip("/") == f"https://doi.org/{doi.lower().rstrip('/')}":
+        url = ""
+
+    year_m = re.search(r"\b(19\d\d|20\d\d)\b", f.get("year", ""))
+    year_str = year_m.group(1) if year_m else f.get("year", "").strip()
+
+    lines = [f"@{etype}{{{cite_key},"]
+    lines.append(f"  title = {{{_protect_title_acronyms(title_raw)}}},")
+    lines.append(f"  author = {{{author_str}}},")
+    if booktitle:
+        lines.append(f"  booktitle = {{{_escape_bib_value(booktitle)}}},")
+    if journal:
+        lines.append(f"  journal = {{{_escape_bib_value(journal)}}},")
+    if year_str:
+        lines.append(f"  year = {{{year_str}}},")
+    if f.get("volume"):
+        lines.append(f"  volume = {{{_escape_bib_value(f['volume'])}}},")
+    if f.get("number") and etype == "article":
+        lines.append(f"  number = {{{_escape_bib_value(f['number'])}}},")
+    if f.get("pages"):
+        lines.append(f"  pages = {{{_normalize_pages(f['pages'])}}},")
+    if f.get("publisher") and not journal.lower().startswith("arxiv preprint"):
+        lines.append(f"  publisher = {{{_escape_bib_value(f['publisher'])}}},")
+    if eprint and journal.lower().startswith("arxiv preprint"):
+        lines.append(f"  eprint = {{{eprint}}},")
+        lines.append("  archivePrefix = {arXiv},")
+        if f.get("primaryclass"):
+            lines.append(f"  primaryClass = {{{_escape_bib_value(f['primaryclass'])}}},")
+    if doi:
+        lines.append(f"  doi = {{{doi}}},")
+    if url:
+        lines.append(f"  url = {{{url}}},")
+    lines.append("}")
+    return "\n".join(lines)
+
+
+def format_bibtex_entry(rec: BibRecord, *, max_authors: int = 0) -> str:
+    if rec.verified_source == "manual_placeholder":
+        if rec.raw_bibtex.strip() and PLACEHOLDER_MARKER in rec.raw_bibtex:
+            return rec.raw_bibtex
+        return format_google_scholar_placeholder(rec, rec.manual_reason or "official_bib_unavailable")
+
+    if rec.verified_source == "manual_user_bib" and rec.raw_bibtex.strip():
+        raw_b = rec.raw_bibtex.strip().replace("% @manual_bib", "% [manual_bib]")
+        if not raw_b.startswith("% [manual_bib]"):
+            raw_b = "% [manual_bib]\n" + raw_b
+        return raw_b
+
+    if rec.raw_bibtex.strip():
+        sanitized = sanitize_official_bibtex(
+            rec.raw_bibtex,
+            rec.cite_key or "entry",
+            arxiv_id_fallback=rec.arxiv_id,
+            max_authors=max_authors,
+        )
+        if sanitized:
+            return sanitized
+
+    clean_authors = [a for a in (_sanitize_bib_author(x) for x in rec.authors) if a]
+    if max_authors > 0 and len(clean_authors) > max_authors:
+        clean_authors = clean_authors[:max_authors] + ["others"]
+    author_str = " and ".join(clean_authors) if clean_authors else "Unknown"
+    venue_clean = _canonicalize_venue_name(rec.venue)
+    entry_type = _infer_published_entry_type(venue_clean, rec.entry_type)
+
+    doi = rec.doi.strip()
+    if doi.lower().startswith("10.48550/arxiv."):
+        doi = ""
+    url = _clean_bib_url(rec.url, doi=doi, arxiv_id=rec.arxiv_id)
+    if not url and not doi and rec.arxiv_id:
+        url = f"https://arxiv.org/abs/{rec.arxiv_id}"
+    if doi and url.lower().rstrip("/") == f"https://doi.org/{doi.lower().rstrip('/')}":
+        url = ""
 
     lines = [f"@{entry_type}{{{rec.cite_key},"]
     lines.append(f"  title = {{{_protect_title_acronyms(rec.title)}}},")
@@ -322,12 +769,16 @@ def format_bibtex_entry(rec: BibRecord) -> str:
         lines.append("  archivePrefix = {arXiv},")
     if rec.volume:
         lines.append(f"  volume = {{{_escape_bib_value(rec.volume)}}},")
+    if rec.number and entry_type == "article":
+        lines.append(f"  number = {{{_escape_bib_value(rec.number)}}},")
     if rec.pages:
-        lines.append(f"  pages = {{{_escape_bib_value(rec.pages)}}},")
-    if rec.doi:
-        lines.append(f"  doi = {{{rec.doi}}},")
-    if rec.url:
-        lines.append(f"  url = {{{rec.url}}},")
+        lines.append(f"  pages = {{{_normalize_pages(rec.pages)}}},")
+    if rec.publisher and is_published_venue(venue_clean):
+        lines.append(f"  publisher = {{{_escape_bib_value(rec.publisher)}}},")
+    if doi:
+        lines.append(f"  doi = {{{doi}}},")
+    if url:
+        lines.append(f"  url = {{{url}}},")
     lines.append("}")
     return "\n".join(lines)
 
@@ -490,16 +941,17 @@ def _parse_crossref_item(item: dict[str, Any]) -> BibRecord | None:
 
     return BibRecord(
         cite_key="",
-        entry_type=entry_type,
+        entry_type=_infer_published_entry_type(venue, entry_type),
         title=title,
         authors=authors,
         year=year,
         venue=venue,
         doi=doi,
         arxiv_id=arxiv_id,
-        url=str(item.get("URL") or (f"https://doi.org/{doi}" if doi else "")),
+        url=_clean_bib_url(str(item.get("URL") or (f"https://doi.org/{doi}" if doi else "")), doi=doi, arxiv_id=arxiv_id),
         abstract=re.sub(r"\s+", " ", abstract),
         volume=str(item.get("volume") or ""),
+        number=str(item.get("issue") or ""),
         pages=str(item.get("page") or ""),
         publisher=str(item.get("publisher") or ""),
         verified_source="crossref",
@@ -520,16 +972,17 @@ def _parse_s2_item(item: dict[str, Any]) -> BibRecord | None:
     doi = str(ext.get("DOI") or "").strip()
     venue = str(item.get("venue") or "").strip()
     year = int(item.get("year") or 0)
+    raw_url = str(item.get("url") or "")
     return BibRecord(
         cite_key="",
-        entry_type="inproceedings" if is_published_venue(venue) else "article",
+        entry_type=_infer_published_entry_type(venue),
         title=title,
         authors=authors,
         year=year,
         venue=venue,
         doi=doi,
         arxiv_id=arxiv_id,
-        url=str(item.get("url") or (f"https://arxiv.org/abs/{arxiv_id}" if arxiv_id else "")),
+        url=_clean_bib_url(raw_url, doi=doi, arxiv_id=arxiv_id) or (f"https://arxiv.org/abs/{arxiv_id}" if arxiv_id else ""),
         abstract=str(item.get("abstract") or "").strip(),
         verified_source="semantic_scholar",
     )
@@ -557,6 +1010,12 @@ def _parse_oa_work(work: dict[str, Any]) -> BibRecord | None:
     src = loc.get("source") or {}
     venue = str(src.get("display_name") or "").strip()
     year = int(work.get("publication_year") or 0)
+    biblio = work.get("biblio") or {}
+    vol = str(biblio.get("volume") or "").strip()
+    issue = str(biblio.get("issue") or "").strip()
+    fp = str(biblio.get("first_page") or "").strip()
+    lp = str(biblio.get("last_page") or "").strip()
+    pages = f"{fp}--{lp}" if (fp and lp and fp != lp) else fp
 
     inv = work.get("abstract_inverted_index")
     abstract = ""
@@ -572,15 +1031,18 @@ def _parse_oa_work(work: dict[str, Any]) -> BibRecord | None:
 
     return BibRecord(
         cite_key="",
-        entry_type="inproceedings" if is_published_venue(venue) else "article",
+        entry_type=_infer_published_entry_type(venue),
         title=title,
         authors=authors,
         year=year,
         venue=venue,
         doi=doi,
         arxiv_id=arxiv_id,
-        url=f"https://doi.org/{doi}" if doi else str(ids.get("openalex") or ""),
+        url=_clean_bib_url(f"https://doi.org/{doi}" if doi else str(ids.get("openalex") or ""), doi=doi, arxiv_id=arxiv_id),
         abstract=abstract,
+        volume=vol,
+        number=issue,
+        pages=pages,
         verified_source="openalex",
     )
 
@@ -781,6 +1243,465 @@ def select_best_canonical_record(
     return best
 
 
+# ---------------- Direct Official Native `.bib` Resolver Cascade ----------------
+
+_NEURIPS_YEAR_INDEX_CACHE: dict[int, str] = {}
+
+
+def _bib_block_matches_target(
+    raw_bib: str,
+    target_title: str,
+    target_authors: list[str],
+    *,
+    min_title_sim: float = 0.88,
+    require_published_venue: bool = False,
+    disallow_workshop: bool = False,
+    reject_short_venue_stubs: bool = False,
+    strict_author_upgrade: bool = False,
+) -> tuple[bool, dict[str, Any] | None]:
+    parsed, _ = parse_bibtex(raw_bib)
+    if not parsed:
+        return False, None
+    e = parsed[0]
+    f = e["fields"]
+    b_title = f.get("title", "")
+    if not b_title:
+        return False, None
+    if target_title and compute_title_similarity(b_title, target_title) < min_title_sim:
+        return False, None
+
+    b_authors = parse_bib_authors(f.get("author", ""))
+    if target_authors and b_authors:
+        first_ok, overlap = compute_author_alignment(b_authors, target_authors)
+        if strict_author_upgrade:
+            req_ov = 0.6 if min(len(b_authors), len(target_authors)) >= 2 else 1.0
+            if not (first_ok and overlap >= req_ov):
+                return False, None
+        elif not (first_ok or overlap >= 0.5):
+            return False, None
+
+    if require_published_venue:
+        container_raw = (f.get("booktitle") or f.get("journal") or "").strip()
+        container = _clean_latex_markup(container_raw).lower()
+        if not container or any(tok in container for tok in _NON_PEER_REVIEWED_CONTAINERS):
+            return False, None
+        if reject_short_venue_stubs and container in _DBLP_SHORT_VENUE_STUBS:
+            return False, None
+        if disallow_workshop and _is_workshop_venue(container):
+            return False, None
+        if f.get("publtype", "").lower() == "informal":
+            return False, None
+        doi_low = f.get("doi", "").lower()
+        if doi_low.startswith("10.48550/arxiv.") or ".sa" in doi_low:
+            return False, None
+
+    return True, e
+
+
+def _extract_acl_slug(doi: str, url: str) -> str:
+    m_url = re.search(r"aclanthology\.org/([A-Za-z0-9.\-]+?)(?:\.bib|\.pdf|/)?$", url.strip(), re.I)
+    if m_url:
+        return m_url.group(1)
+    m_doi = re.match(r"^10\.18653/(?:v1/)?([A-Za-z0-9.\-]+)$", doi.strip(), re.I)
+    if m_doi:
+        return m_doi.group(1)
+    return ""
+
+
+def _lookup_neurips_proceedings_bib(
+    title: str,
+    authors: list[str],
+    year: int,
+    text_fetcher: TextFetcher,
+) -> str:
+    """Resolve official `-Bibtex.bib` from `proceedings.neurips.cc` for NeurIPS/NIPS papers."""
+    if not title or year < 1987 or year > 2030:
+        return ""
+    for cand_yr in (year, year + 1):
+        if cand_yr < 1987 or cand_yr > 2030:
+            continue
+        html_txt = _NEURIPS_YEAR_INDEX_CACHE.get(cand_yr, "")
+        if not html_txt:
+            try:
+                html_txt = text_fetcher(f"https://proceedings.neurips.cc/paper_files/paper/{cand_yr}", {})
+                _NEURIPS_YEAR_INDEX_CACHE[cand_yr] = html_txt
+            except Exception:
+                continue
+        for m in re.finditer(
+            r'<a[^>]+href="/paper_files/paper/(\d{4})/hash/([0-9a-f]+)-Abstract[^"]*"[^>]*>([^<]+)</a>',
+            html_txt,
+            flags=re.I,
+        ):
+            yr_s, h_s, link_title = m.group(1), m.group(2), m.group(3)
+            if compute_title_similarity(link_title, title) >= 0.90:
+                try:
+                    raw = text_fetcher(
+                        f"https://proceedings.neurips.cc/paper_files/paper/{yr_s}/file/{h_s}-Bibtex.bib",
+                        {},
+                    )
+                    ok, _ = _bib_block_matches_target(raw, title, authors, min_title_sim=0.90, require_published_venue=True)
+                    if ok:
+                        return raw
+                except Exception:
+                    continue
+    return ""
+
+
+def fetch_official_bibtex(
+    rec: BibRecord,
+    *,
+    json_fetcher: JsonFetcher = default_http_json,
+    text_fetcher: TextFetcher = default_http_text,
+    allow_arxiv_fallback: bool = True,
+    keep_version: bool = False,
+) -> tuple[str, str]:
+    """Fetch authoritative native `.bib` directly from ACL / NeurIPS / PMLR / DOI.org / OpenReview / arXiv."""
+    title = rec.title.strip()
+    authors = rec.authors
+    doi = rec.doi.strip()
+    url = rec.url.strip()
+    arxiv_id = rec.arxiv_id.strip()
+
+    orig_is_published = is_published_venue(rec.venue)
+    orig_is_workshop = _is_workshop_venue(rec.venue)
+    disallow_ws = not orig_is_workshop
+    upgrading_preprint = not orig_is_published
+
+    # If `--keep-version` is set and the entry was explicitly an arXiv preprint, go straight to official arXiv `.bib`
+    if keep_version and upgrading_preprint and arxiv_id:
+        try:
+            raw = text_fetcher(f"https://arxiv.org/bibtex/{urllib.parse.quote(arxiv_id, safe='/')}", {})
+            ok, _ = _bib_block_matches_target(raw, title, authors, min_title_sim=0.88, require_published_venue=False)
+            if ok:
+                return raw, "arxiv_bibtex"
+        except Exception:
+            pass
+        return "", ""
+
+    # 1. ACL Anthology official `.bib`
+    acl_slug = _extract_acl_slug(doi, url)
+    if acl_slug:
+        try:
+            raw = text_fetcher(f"https://aclanthology.org/{acl_slug}.bib", {})
+            ok, _ = _bib_block_matches_target(
+                raw,
+                title,
+                authors,
+                min_title_sim=0.90,
+                require_published_venue=True,
+                disallow_workshop=disallow_ws,
+            )
+            if ok:
+                return raw, "acl_anthology_bib"
+        except Exception:
+            pass
+
+    # 2. NeurIPS Proceedings official `.bib` (by direct hash URL or year index when venue is NeurIPS/NIPS)
+    m_nips = re.search(r"proceedings\.neurips\.cc/paper_files/paper/(\d{4})/(?:hash|file)/([0-9a-f]+)", url, re.I)
+    if m_nips:
+        yr_s, h_s = m_nips.group(1), m_nips.group(2)
+        try:
+            raw = text_fetcher(f"https://proceedings.neurips.cc/paper_files/paper/{yr_s}/file/{h_s}-Bibtex.bib", {})
+            ok, _ = _bib_block_matches_target(raw, title, authors, min_title_sim=0.90, require_published_venue=True)
+            if ok:
+                return raw, "neurips_bib"
+        except Exception:
+            pass
+    elif any(k in rec.venue.lower() for k in ("neurips", "nips", "neural information processing systems")) and rec.year > 0:
+        nips_raw = _lookup_neurips_proceedings_bib(title, authors, rec.year, text_fetcher)
+        if nips_raw:
+            return nips_raw, "neurips_bib"
+
+    # 3. PMLR official `@InProceedings`
+    m_pmlr = re.search(r"proceedings\.mlr\.press/(v\d+)/([A-Za-z0-9_\-]+)(?:\.html)?", url, re.I)
+    if m_pmlr:
+        vol_s, pid_s = m_pmlr.group(1), m_pmlr.group(2)
+        try:
+            html_txt = text_fetcher(f"https://proceedings.mlr.press/{vol_s}/{pid_s}.html", {})
+            idx = html_txt.find("@InProceedings")
+            if idx == -1:
+                idx = html_txt.find("@inproceedings")
+            if idx != -1:
+                end_idx = html_txt.find("</pre>", idx)
+                cand_bib = html_txt[idx : end_idx if end_idx != -1 else idx + 2500]
+                ok, _ = _bib_block_matches_target(cand_bib, title, authors, min_title_sim=0.90, require_published_venue=True)
+                if ok:
+                    return cand_bib, "pmlr_bib"
+        except Exception:
+            pass
+
+    # 4. Publisher DOI Content Negotiation (`https://doi.org/<doi>` with `Accept: application/x-bibtex`)
+    is_fresh_arxiv_preprint = bool(
+        arxiv_id
+        and len(arxiv_id) >= 4
+        and arxiv_id[:4].isdigit()
+        and int(arxiv_id[:4]) >= 2606
+        and not orig_is_published
+    )
+    pub_doi = doi if (doi and not doi.lower().startswith("10.48550/arxiv.")) else ""
+    if not pub_doi and title and not is_fresh_arxiv_preprint:
+        try:
+            params = urllib.parse.urlencode({"query.bibliographic": title, "rows": 5})
+            payload = json_fetcher(f"{CROSSREF_BASE}?{params}", {})
+            for item in (payload.get("message") or {}).get("items") or []:
+                if not isinstance(item, dict):
+                    continue
+                ctype = str(item.get("type") or "").lower()
+                if ctype in {"posted-content", "peer-review", "component", "dataset"}:
+                    continue
+                cr_rec = _parse_crossref_item(item)
+                if not cr_rec or not cr_rec.doi or cr_rec.doi.lower().startswith("10.48550/"):
+                    continue
+                cont_low = cr_rec.venue.lower()
+                if not cont_low or any(tok in cont_low for tok in _NON_PEER_REVIEWED_CONTAINERS):
+                    continue
+                if disallow_ws and _is_workshop_venue(cont_low):
+                    continue
+                if compute_title_similarity(cr_rec.title, title) >= 0.90:
+                    f_ok, ov = compute_author_alignment(cr_rec.authors, authors)
+                    req_ov = 0.6 if (upgrading_preprint and len(authors) >= 2) else 0.5
+                    if not authors or (f_ok and ov >= req_ov):
+                        pub_doi = cr_rec.doi
+                        break
+        except Exception:
+            pass
+
+    if pub_doi:
+        acl_from_doi = _extract_acl_slug(pub_doi, "")
+        if acl_from_doi:
+            try:
+                raw = text_fetcher(f"https://aclanthology.org/{acl_from_doi}.bib", {})
+                ok, _ = _bib_block_matches_target(
+                    raw,
+                    title,
+                    authors,
+                    min_title_sim=0.90,
+                    require_published_venue=True,
+                    disallow_workshop=disallow_ws,
+                    strict_author_upgrade=upgrading_preprint,
+                )
+                if ok:
+                    return raw, "acl_anthology_bib"
+            except Exception:
+                pass
+        try:
+            doi_url = f"https://doi.org/{urllib.parse.quote(pub_doi, safe='/')}"
+            raw = text_fetcher(doi_url, {"Accept": "application/x-bibtex; charset=utf-8"})
+            ok, _ = _bib_block_matches_target(
+                raw,
+                title,
+                authors,
+                min_title_sim=0.90,
+                require_published_venue=True,
+                disallow_workshop=disallow_ws,
+                strict_author_upgrade=upgrading_preprint,
+            )
+            if ok:
+                return raw, "doi_bibtex"
+        except Exception:
+            pass
+
+    # 5. OpenReview Official `_bibtex` (ICLR / NeurIPS / ICML / TMLR / COLM — excluding workshops & DBLP 1-word stubs)
+    if title and not is_fresh_arxiv_preprint:
+        best_or_bib = ""
+        best_or_score = (-1, -1, -1)
+        clean_or_term = re.sub(r"\s+", " ", re.sub(r"[:+]", " ", title)).strip()
+        or_endpoints = ["https://api2.openreview.net/notes/search"]
+        if rec.year == 0 or rec.year <= 2024:
+            or_endpoints.append("https://api.openreview.net/notes/search")
+        for or_base in or_endpoints:
+            if best_or_bib:
+                break
+            try:
+                q_url = f"{or_base}?term={urllib.parse.quote(clean_or_term)}&limit=8"
+                payload = json_fetcher(q_url, {})
+                for note in payload.get("notes") or []:
+                    if not isinstance(note, dict):
+                        continue
+                    c = note.get("content") or {}
+                    v_raw = c.get("venue", {}).get("value") if isinstance(c.get("venue"), dict) else c.get("venue")
+                    vid_raw = c.get("venueid", {}).get("value") if isinstance(c.get("venueid"), dict) else c.get("venueid")
+                    bib_raw = c.get("_bibtex", {}).get("value") if isinstance(c.get("_bibtex"), dict) else c.get("_bibtex")
+                    if not isinstance(bib_raw, str) or "@" not in bib_raw:
+                        continue
+                    venue_tag = f"{v_raw or ''} {vid_raw or ''}".lower()
+                    if any(bad in venue_tag for bad in ("submitted to", "withdrawn", "rejected", "desk rejected", "corr")):
+                        continue
+                    if disallow_ws and _is_workshop_venue(venue_tag):
+                        continue
+                    ok, parsed_e = _bib_block_matches_target(
+                        bib_raw,
+                        title,
+                        authors,
+                        min_title_sim=0.90,
+                        require_published_venue=True,
+                        disallow_workshop=disallow_ws,
+                        reject_short_venue_stubs=True,
+                        strict_author_upgrade=upgrading_preprint,
+                    )
+                    if not ok or parsed_e is None:
+                        continue
+                    ef = parsed_e["fields"]
+                    has_pages = 1 if ef.get("pages") else 0
+                    has_or_url = 1 if "openreview.net/forum" in ef.get("url", "") else 0
+                    not_dblp_key = 1 if not parsed_e["cite_key"].startswith("DBLP:") else 0
+                    sc = (has_pages, has_or_url, not_dblp_key)
+                    if sc > best_or_score:
+                        best_or_score = sc
+                        best_or_bib = bib_raw
+            except Exception:
+                pass
+        if best_or_bib:
+            return best_or_bib, "openreview_bibtex"
+
+    # 6. arXiv Official Native BibTeX (`https://arxiv.org/bibtex/<arxiv_id>`)
+    if allow_arxiv_fallback and arxiv_id:
+        try:
+            raw = text_fetcher(f"https://arxiv.org/bibtex/{urllib.parse.quote(arxiv_id, safe='/')}", {})
+            ok, _ = _bib_block_matches_target(raw, title, authors, min_title_sim=0.88, require_published_venue=False)
+            if ok:
+                return raw, "arxiv_bibtex"
+        except Exception:
+            pass
+
+    return "", ""
+
+
+def enrich_record_with_official_bibtex(
+    rec: BibRecord,
+    *,
+    json_fetcher: JsonFetcher = default_http_json,
+    text_fetcher: TextFetcher = default_http_text,
+    preserve_published_venue: bool = True,
+    require_official: bool = False,
+    mega_author_threshold: int = 0,
+    keep_version: bool = False,
+) -> BibRecord:
+    """Fetch official native `.bib` and synchronize `BibRecord` fields without fabricating or truncating metadata.
+
+    When `require_official=True` (used by `rebuild`), any entry that fails official `.bib` lookup,
+    exceeds `mega_author_threshold`, or has unresolved anomalous author casing is converted into an
+    explicit `PLACEHOLDER_GOOGLE_SCHOLAR` block for user verification on Google Scholar.
+    """
+    already_published = preserve_published_venue and is_published_venue(rec.venue)
+    raw_bib, src_tag = fetch_official_bibtex(
+        rec,
+        json_fetcher=json_fetcher,
+        text_fetcher=text_fetcher,
+        allow_arxiv_fallback=not already_published,
+        keep_version=keep_version,
+    )
+    now_iso = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    if not raw_bib:
+        if require_official:
+            reason = (
+                f"official_venue_bib_not_found_for_{rec.venue or 'entry'}"
+                if already_published
+                else "official_bib_timeout_or_title_version_mismatch"
+            )
+            rec.manual_reason = reason
+            rec.verified_source = "manual_placeholder"
+            rec.raw_bibtex = format_google_scholar_placeholder(rec, reason)
+            rec.verified_at = now_iso
+        return rec
+
+    rec.raw_official_bibtex = raw_bib
+    raw_parsed, _ = parse_bibtex(raw_bib)
+    if not raw_parsed:
+        if require_official:
+            rec.manual_reason = "unparseable_official_bibtex"
+            rec.verified_source = "manual_placeholder"
+            rec.raw_bibtex = format_google_scholar_placeholder(rec, rec.manual_reason)
+            rec.verified_at = now_iso
+        return rec
+
+    orig_bib_authors = parse_bib_authors(raw_parsed[0]["fields"].get("author", ""))
+    reconciled_authors = list(orig_bib_authors)
+
+    # If OpenReview `_bibtex` contains lowercase/ALL-CAPS profile tokens, reconcile ONLY against official arXiv `.bib` of the same paper
+    anomalous = _detect_anomalous_authors(reconciled_authors)
+    if anomalous and rec.arxiv_id:
+        try:
+            ax_raw = text_fetcher(f"https://arxiv.org/bibtex/{urllib.parse.quote(rec.arxiv_id, safe='/')}", {})
+            ok_ax, ax_e = _bib_block_matches_target(ax_raw, rec.title, reconciled_authors, min_title_sim=0.90)
+            if ok_ax and ax_e is not None:
+                ax_authors = parse_bib_authors(ax_e["fields"].get("author", ""))
+                reconciled_authors = _reconcile_authors_with_official_sibling(reconciled_authors, ax_authors)
+                anomalous = _detect_anomalous_authors(reconciled_authors)
+        except Exception:
+            pass
+
+    sanitized = sanitize_official_bibtex(
+        raw_bib,
+        rec.cite_key or "entry",
+        arxiv_id_fallback=rec.arxiv_id,
+        max_authors=0,
+        author_override=reconciled_authors if reconciled_authors else None,
+    )
+    if not sanitized:
+        if require_official:
+            rec.manual_reason = "official_bibtex_missing_title"
+            rec.verified_source = "manual_placeholder"
+            rec.raw_bibtex = format_google_scholar_placeholder(rec, rec.manual_reason)
+            rec.verified_at = now_iso
+        return rec
+
+    parsed, _ = parse_bibtex(sanitized)
+    pe = parsed[0]
+    pf = pe["fields"]
+
+    # Always store full, un-truncated official metadata in `BibRecord` / `bib_provenance.json`
+    rec.entry_type = pe["entry_type"]
+    rec.title = _clean_latex_markup(pf.get("title", "")) or rec.title
+    full_clean_authors = parse_bib_authors(pf.get("author", ""))
+    if full_clean_authors:
+        rec.authors = full_clean_authors
+    yr_m = re.search(r"\b(19\d\d|20\d\d)\b", pf.get("year", ""))
+    if yr_m:
+        rec.year = int(yr_m.group(1))
+    venue_val = pf.get("booktitle") or pf.get("journal") or ""
+    if venue_val:
+        rec.venue = "arXiv" if venue_val.lower().startswith("arxiv preprint") else venue_val
+    if pf.get("doi"):
+        rec.doi = pf["doi"]
+    elif rec.doi.lower().startswith("10.48550/arxiv."):
+        rec.doi = ""
+    if pf.get("eprint"):
+        rec.arxiv_id = pf["eprint"]
+    if pf.get("volume"):
+        rec.volume = pf["volume"]
+    if pf.get("number"):
+        rec.number = pf["number"]
+    if pf.get("pages"):
+        rec.pages = pf["pages"]
+    if pf.get("publisher"):
+        rec.publisher = pf["publisher"]
+    if pf.get("url"):
+        rec.url = pf["url"]
+    elif rec.doi and not rec.doi.lower().startswith("10.48550/"):
+        rec.url = f"https://doi.org/{rec.doi}"
+    rec.verified_at = now_iso
+
+    if mega_author_threshold > 0 and len(rec.authors) > mega_author_threshold:
+        reason = f"mega_author_list ({len(rec.authors)} authors > {mega_author_threshold})"
+        rec.manual_reason = reason
+        rec.verified_source = "manual_placeholder"
+        rec.raw_bibtex = format_google_scholar_placeholder(rec, reason)
+        return rec
+
+    if require_official and anomalous:
+        reason = f"anomalous_author_casing ({', '.join(anomalous[:3])})"
+        rec.manual_reason = reason
+        rec.verified_source = "manual_placeholder"
+        rec.raw_bibtex = format_google_scholar_placeholder(rec, reason)
+        return rec
+
+    rec.manual_reason = ""
+    rec.raw_bibtex = sanitized
+    rec.verified_source = src_tag
+    return rec
+
+
 # ---------------- Provenance & `.bib` File Persistence ----------------
 
 
@@ -901,6 +1822,7 @@ def upsert_bib_records(
     for e in existing_entries:
         k = e["cite_key"]
         f = e["fields"]
+        pm = prov.get(k) if isinstance(prov.get(k), dict) else {}
         rec = BibRecord(
             cite_key=k,
             entry_type=e["entry_type"],
@@ -912,7 +1834,10 @@ def upsert_bib_records(
             arxiv_id=f.get("eprint", ""),
             url=f.get("url", ""),
             volume=f.get("volume", ""),
+            number=f.get("number", ""),
             pages=f.get("pages", ""),
+            publisher=f.get("publisher", ""),
+            raw_bibtex=str(pm.get("raw_bibtex") or ""),
         )
         rendered_blocks_by_key[k] = format_bibtex_entry(rec)
 
@@ -972,7 +1897,7 @@ def collect_tex_files(tex_dir: Path) -> list[Path]:
     return sorted(
         p
         for p in tex_dir.rglob("*.tex")
-        if not any(part.startswith(".") or part == "custom_template" for part in p.relative_to(tex_dir).parts)
+        if not any(part.startswith(".") or part in {"custom_template", "snapshots"} for part in p.relative_to(tex_dir).parts)
     )
 
 
@@ -1038,8 +1963,8 @@ def verify_single_bib_entry(
         t_sim = compute_title_similarity(bib_title, cand.title)
         first_ok, a_overlap = compute_author_alignment(bib_authors, cand.authors)
         year_diff = abs(bib_year - cand.year) if (bib_year > 0 and cand.year > 0) else 0
-        # Allow up to 2 years gap when comparing arXiv submission year vs conference publication year
-        year_ok = (bib_year == 0 or cand.year == 0) or (year_diff <= 2)
+        # Allow up to 3 years gap when comparing arXiv submission year vs conference/journal publication year
+        year_ok = (bib_year == 0 or cand.year == 0) or (year_diff <= 3)
         author_ok = first_ok or a_overlap >= 0.5
 
         if t_sim >= 0.78 and author_ok and year_ok:
@@ -1127,12 +2052,36 @@ def run_bib_verification(
     for idx, entry in enumerate(entries):
         ck = entry["cite_key"]
         f = entry["fields"]
+        if (
+            PLACEHOLDER_MARKER in f.get("title", "")
+            or r"PLACEHOLDER\_GOOGLE\_SCHOLAR" in f.get("title", "")
+            or "Paste Google Scholar BibTeX" in f.get("howpublished", "")
+        ):
+            pm = prov.get(ck) if isinstance(prov.get(ck), dict) else {}
+            reason_note = str(pm.get("manual_reason") or "official .bib unavailable / mega-author list")
+            ev = EntryVerification(
+                cite_key=ck,
+                status="METADATA_MISMATCH",
+                bib_title=f.get("title", ""),
+                bib_first_author=extract_surname((parse_bib_authors(f.get("author", "")) or [""])[0]),
+                bib_year=int(re.search(r"\b(19\d\d|20\d\d)\b", f.get("year", "")).group(1))
+                if re.search(r"\b(19\d\d|20\d\d)\b", f.get("year", ""))
+                else 0,
+                reason=f"Pending manual Google Scholar BibTeX ({reason_note})",
+            )
+            report.entry_results.append(ev)
+            report.mismatch_count += 1
+            report.errors.append(
+                f"Manual Google Scholar BibTeX required for `{ck}` ({reason_note}): replace placeholder in `{bib_path.name}`."
+            )
+            continue
+
         candidates: list[BibRecord] = []
 
         # Check cached provenance record first
         if ck in prov and isinstance(prov[ck], dict):
             pm = prov[ck]
-            if pm.get("verified_source") and pm.get("title"):
+            if pm.get("verified_source") and pm.get("verified_source") != "manual_placeholder" and pm.get("title"):
                 candidates.append(
                     BibRecord(
                         cite_key=ck,
@@ -1322,6 +2271,12 @@ def import_workspace_papers(
                 text_fetcher=text_fetcher,
             )
             resolved = select_best_canonical_record(q, cands)
+            if resolved is not None:
+                resolved = enrich_record_with_official_bibtex(
+                    resolved,
+                    json_fetcher=json_fetcher,
+                    text_fetcher=text_fetcher,
+                )
 
         if resolved is None and title:
             pub = str(meta.get("published") or "")
@@ -1348,6 +2303,287 @@ def import_workspace_papers(
     return upsert_bib_records(bib_path, prov_path, records)
 
 
+def _extract_raw_entry_blocks(bib_text: str) -> dict[str, tuple[str, str]]:
+    """Return `{cite_key: (preceding_comments, raw_entry_block)}` from a `.bib` file."""
+    blocks: dict[str, tuple[str, str]] = {}
+    i = 0
+    n = len(bib_text)
+    last_end = 0
+    while i < n:
+        at_idx = bib_text.find("@", i)
+        if at_idx == -1:
+            break
+        line_start = bib_text.rfind("\n", 0, at_idx) + 1
+        if "%" in bib_text[line_start:at_idx]:
+            i = bib_text.find("\n", at_idx)
+            if i == -1:
+                break
+            continue
+        m = re.match(r"@([A-Za-z]+)\s*([{(])", bib_text[at_idx:])
+        if not m:
+            i = at_idx + 1
+            continue
+        etype = m.group(1).lower()
+        open_ch = m.group(2)
+        close_ch = "}" if open_ch == "{" else ")"
+        depth = 1
+        pos = at_idx + m.end()
+        in_quotes = False
+        while pos < n and depth > 0:
+            ch = bib_text[pos]
+            if ch == '"' and (pos == 0 or bib_text[pos - 1] != "\\"):
+                in_quotes = not in_quotes
+            elif not in_quotes:
+                if ch == open_ch:
+                    depth += 1
+                elif ch == close_ch:
+                    depth -= 1
+            pos += 1
+        entry_str = bib_text[at_idx:pos].strip()
+        prefix_comments = bib_text[last_end:at_idx].strip()
+        last_end = pos
+        i = pos
+        if etype in {"comment", "preamble", "string"}:
+            continue
+        raw_body = entry_str[m.end() : -1]
+        comma_idx = raw_body.find(",")
+        if comma_idx != -1:
+            ck = raw_body[:comma_idx].strip()
+            if ck and ck not in blocks:
+                blocks[ck] = (prefix_comments, entry_str)
+    return blocks
+
+
+def rebuild_bib_file(
+    bib_path: Path,
+    prov_path: Path,
+    *,
+    json_fetcher: JsonFetcher = default_http_json,
+    text_fetcher: TextFetcher = default_http_text,
+    max_workers: int = 3,
+    only_preprints: bool = False,
+    mega_author_threshold: int = 25,
+    keep_version: bool = False,
+) -> list[tuple[str, str, str]]:
+    """Rebuild an existing `references.bib` in place from official native `.bib` sources while preserving `cite_key`s.
+
+    Never synthesizes `.bib` from S2/OpenAlex JSON: entries that time out, lack official `.bib`, have version/title
+    conflicts, unresolved anomalous author casing, or exceed `mega_author_threshold` are emitted as explicit
+    `PLACEHOLDER_GOOGLE_SCHOLAR` blocks for manual Google Scholar replacement. User-replaced manual entries are preserved.
+    """
+    from concurrent.futures import ThreadPoolExecutor, as_completed
+    import threading
+    import urllib.error
+
+    raw_file_txt = bib_path.read_text(encoding="utf-8")
+    existing_entries, _ = parse_bibtex(raw_file_txt)
+    raw_blocks = _extract_raw_entry_blocks(raw_file_txt)
+    prov = load_provenance(prov_path)
+
+    seed_records: list[BibRecord] = []
+    manual_locked_keys: set[str] = set()
+
+    for e in existing_entries:
+        ck = e["cite_key"]
+        f = e["fields"]
+        pm = prov.get(ck) if isinstance(prov.get(ck), dict) else {}
+        prefix_cmt, raw_entry_str = raw_blocks.get(ck, ("", ""))
+
+        has_placeholder = (
+            PLACEHOLDER_MARKER in raw_entry_str
+            or r"PLACEHOLDER\_GOOGLE\_SCHOLAR" in raw_entry_str
+            or "Paste Google Scholar BibTeX" in raw_entry_str
+        )
+        was_user_curated = (
+            "[manual_bib]" in prefix_cmt
+            or "@manual_bib" in prefix_cmt
+            or (pm.get("verified_source") == "manual_user_bib" and not has_placeholder)
+            or (pm.get("verified_source") == "manual_placeholder" and bool(raw_entry_str) and not has_placeholder)
+        )
+
+        arxiv_id = f.get("eprint", "") or str(pm.get("arxiv_id") or "")
+        if not arxiv_id:
+            m_ax = re.search(
+                r"(?:arXiv:|arxiv\.org/abs/|10\.48550/arxiv\.)(\d{4}\.\d{4,5}|[a-z\-]+/\d{7})",
+                f.get("journal", "") + " " + f.get("doi", "") + " " + f.get("url", ""),
+                re.I,
+            )
+            if m_ax:
+                arxiv_id = m_ax.group(1)
+
+        doi = f.get("doi", "") or str(pm.get("doi") or "")
+        url = f.get("url", "") or str(pm.get("url") or "")
+        clean_f_title = _clean_latex_markup(f.get("title", "")).replace("[PLACEHOLDER_GOOGLE_SCHOLAR]", "").strip()
+        title = str(pm.get("title") or clean_f_title)
+        authors = list(pm.get("authors") or parse_bib_authors(f.get("author", "")))
+        yr_m = re.search(r"\b(19\d\d|20\d\d)\b", f.get("year", "") or str(pm.get("year") or ""))
+        yr = int(yr_m.group(1)) if yr_m else 0
+        venue = f.get("booktitle") or f.get("journal") or str(pm.get("venue") or "")
+
+        if was_user_curated and raw_entry_str:
+            manual_locked_keys.add(ck)
+            seed_records.append(
+                BibRecord(
+                    cite_key=ck,
+                    entry_type=e["entry_type"],
+                    title=_clean_latex_markup(f.get("title", "")) or title,
+                    authors=parse_bib_authors(f.get("author", "")) or authors,
+                    year=yr,
+                    venue=venue,
+                    doi=doi,
+                    arxiv_id=arxiv_id,
+                    url=url,
+                    abstract=str(pm.get("abstract") or ""),
+                    volume=f.get("volume", "") or str(pm.get("volume") or ""),
+                    number=f.get("number", "") or str(pm.get("number") or ""),
+                    pages=f.get("pages", "") or str(pm.get("pages") or ""),
+                    publisher=f.get("publisher", "") or str(pm.get("publisher") or ""),
+                    raw_official_bibtex=str(pm.get("raw_official_bibtex") or ""),
+                    raw_bibtex="% [manual_bib]\n" + raw_entry_str,
+                    verified_source="manual_user_bib",
+                    verified_at=str(pm.get("verified_at") or datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")),
+                )
+            )
+            continue
+
+        seed_records.append(
+            BibRecord(
+                cite_key=ck,
+                entry_type=e["entry_type"],
+                title=title,
+                authors=authors,
+                year=yr,
+                venue=venue,
+                doi=doi,
+                arxiv_id=arxiv_id,
+                url=url,
+                abstract=str(pm.get("abstract") or ""),
+                volume=f.get("volume", "") or str(pm.get("volume") or ""),
+                number=f.get("number", "") or str(pm.get("number") or ""),
+                pages=f.get("pages", "") or str(pm.get("pages") or ""),
+                publisher=f.get("publisher", "") or str(pm.get("publisher") or ""),
+                raw_official_bibtex=str(pm.get("raw_official_bibtex") or ""),
+                raw_bibtex=str(pm.get("raw_bibtex") or ""),
+                manual_reason=str(pm.get("manual_reason") or ""),
+                verified_source=str(pm.get("verified_source") or "existing_bib"),
+                verified_at=str(pm.get("verified_at") or ""),
+            )
+        )
+
+    or_lock = threading.Lock()
+    last_or_ts = [0.0]
+
+    def _fast_json(url: str, headers: dict[str, str]) -> dict[str, Any]:
+        is_or = "openreview.net" in url
+        for attempt in range(4):
+            if is_or:
+                with or_lock:
+                    wait_s = 1.0 - (time.monotonic() - last_or_ts[0])
+                    if wait_s > 0:
+                        time.sleep(wait_s)
+                    last_or_ts[0] = time.monotonic()
+            req = urllib.request.Request(
+                url,
+                headers={"User-Agent": "ResearchFlow/1.0", "Accept": "application/json", **headers},
+            )
+            try:
+                with urllib.request.urlopen(req, timeout=15) as r:
+                    return json.loads(r.read().decode("utf-8", errors="replace"))
+            except urllib.error.HTTPError as exc:
+                if exc.code in {429, 502, 503, 504} and attempt < 3:
+                    time.sleep(2.5 * (attempt + 1))
+                    continue
+                raise
+            except Exception:
+                if attempt < 1:
+                    time.sleep(1.0)
+                    continue
+                raise
+        return {}
+
+    def _fast_text(url: str, headers: dict[str, str]) -> str:
+        for attempt in range(3):
+            req = urllib.request.Request(url, headers={"User-Agent": "ResearchFlow/1.0", **headers})
+            try:
+                with urllib.request.urlopen(req, timeout=15) as r:
+                    return r.read().decode("utf-8", errors="replace")
+            except urllib.error.HTTPError as exc:
+                if exc.code in {429, 502, 503, 504} and attempt < 2:
+                    time.sleep(1.5 * (attempt + 1))
+                    continue
+                raise
+            except Exception:
+                if attempt < 1:
+                    time.sleep(1.0)
+                    continue
+                raise
+        return ""
+
+    jf = _fast_json if json_fetcher is default_http_json else json_fetcher
+    tf = _fast_text if text_fetcher is default_http_text else text_fetcher
+    official_venue_tags = {"acl_anthology_bib", "doi_bibtex", "neurips_bib", "pmlr_bib", "openreview_bibtex"}
+
+    def _resolve_idx(pair: tuple[int, BibRecord]) -> tuple[int, BibRecord]:
+        idx, rec = pair
+        if rec.cite_key in manual_locked_keys:
+            return idx, rec
+        if only_preprints and rec.verified_source in official_venue_tags and rec.raw_official_bibtex.strip():
+            clean_b = sanitize_official_bibtex(rec.raw_official_bibtex, rec.cite_key, arxiv_id_fallback=rec.arxiv_id)
+            if clean_b:
+                rec.raw_bibtex = clean_b
+            return idx, rec
+        if only_preprints and rec.verified_source == "manual_placeholder" and rec.manual_reason.startswith("mega_author_list"):
+            return idx, rec
+        out_rec = enrich_record_with_official_bibtex(
+            rec,
+            json_fetcher=jf,
+            text_fetcher=tf,
+            preserve_published_venue=True,
+            require_official=True,
+            mega_author_threshold=mega_author_threshold,
+            keep_version=keep_version,
+        )
+        return idx, out_rec
+
+    total = len(seed_records)
+    if max_workers > 1 and total > 1:
+        rebuilt_map: dict[int, BibRecord] = {}
+        with ThreadPoolExecutor(max_workers=max_workers) as pool:
+            futs = [pool.submit(_resolve_idx, (i, r)) for i, r in enumerate(seed_records)]
+            done_cnt = 0
+            for fut in as_completed(futs):
+                i, r_done = fut.result()
+                rebuilt_map[i] = r_done
+                done_cnt += 1
+                tag_note = f"{r_done.verified_source} ({r_done.manual_reason})" if r_done.manual_reason else r_done.verified_source
+                print(f"[{done_cnt:2d}/{total}] {r_done.cite_key:26s} -> {tag_note}", flush=True)
+        rebuilt = [rebuilt_map[i] for i in range(total)]
+    else:
+        rebuilt = [_resolve_idx((i, r))[1] for i, r in enumerate(seed_records)]
+
+    rendered_blocks: list[str] = []
+    summary: list[tuple[str, str, str]] = []
+    for rec in rebuilt:
+        block = format_bibtex_entry(rec)
+        rec.raw_bibtex = block
+        rendered_blocks.append(block)
+        prov[rec.cite_key] = asdict(rec)
+        if rec.verified_source == "manual_placeholder":
+            info = f"PLACEHOLDER ({rec.manual_reason}) | Search Google Scholar: \"{rec.title}\""
+        else:
+            info = f"@{rec.entry_type} | {rec.venue or 'arXiv'} ({rec.year})"
+        summary.append((rec.cite_key, rec.verified_source, info))
+
+    header = (
+        "% Auto-managed by ResearchFlow scripts/bib_tool.py — DO NOT hand-fabricate entries.\n"
+        "% Official native BibTeX only. Entries marked `[PLACEHOLDER_GOOGLE_SCHOLAR]` require pasting from Google Scholar.\n\n"
+    )
+    bib_path.write_text(header + "\n\n".join(rendered_blocks) + "\n", encoding="utf-8")
+    save_provenance(prov_path, prov)
+    write_cite_keys_index(bib_path, prov)
+    return summary
+
+
 # ---------------- CLI Entry Point ----------------
 
 
@@ -1361,11 +2597,28 @@ def build_parser() -> argparse.ArgumentParser:
     p_imp.add_argument("--provenance", default="", help="Provenance JSON path (default: <workspace>/paper/bib_provenance.json).")
     p_imp.add_argument("--offline", action="store_true", help="Skip online preprint-to-venue upgrade.")
 
-    p_add = sub.add_parser("add", help="Resolve and add papers by arXiv ID, DOI, or exact title via scholarly APIs.")
+    p_add = sub.add_parser("add", help="Resolve and add papers by arXiv ID, DOI, or exact title via official BibTeX + APIs.")
     p_add.add_argument("--bib", required=True, help="Target references.bib file.")
     p_add.add_argument("--provenance", default="", help="Target bib_provenance.json file.")
     p_add.add_argument("--id", dest="ids", action="append", default=[], help="arXiv ID, DOI, or exact paper title (repeatable).")
     p_add.add_argument("--key", default="", help="Optional custom cite_key when adding a single --id.")
+
+    p_reb = sub.add_parser("rebuild", help="Rebuild all entries in an existing references.bib from official native BibTeX endpoints.")
+    p_reb.add_argument("--bib", required=True, help="Path to existing references.bib.")
+    p_reb.add_argument("--provenance", default="", help="Path to bib_provenance.json (default: <bib_dir>/bib_provenance.json).")
+    p_reb.add_argument("--workers", type=int, default=3, help="Concurrent worker threads (default: 3).")
+    p_reb.add_argument("--only-preprints", action="store_true", help="Only query network for unresolved preprints; re-sanitize already-resolved official venue entries.")
+    p_reb.add_argument(
+        "--mega-author-threshold",
+        type=int,
+        default=25,
+        help="Emit Google Scholar placeholder when author count exceeds this threshold (default: 25; 0 keeps all authors).",
+    )
+    p_reb.add_argument(
+        "--keep-version",
+        action="store_true",
+        help="Do not upgrade arXiv preprints to published conference/journal versions.",
+    )
 
     p_ver = sub.add_parser("verify", help="Audit .bib authenticity (anti-chimeric), TeX citations, and extract claim pairs.")
     p_ver.add_argument("--bib", required=True, help="Path to references.bib.")
@@ -1420,6 +2673,7 @@ def main(argv: list[str] | None = None) -> int:
             else:
                 if args.key:
                     best.cite_key = args.key.strip()
+                best = enrich_record_with_official_bibtex(best)
                 resolved_list.append(best)
 
         if resolved_list:
@@ -1427,6 +2681,25 @@ def main(argv: list[str] | None = None) -> int:
             for r in saved:
                 print(f"[ADDED] {r.cite_key} [{r.verified_source}] -> {r.title} ({r.venue}, {r.year})")
         return 1 if failed_ids else 0
+
+    if args.subcmd == "rebuild":
+        bib_p = Path(args.bib).resolve()
+        prov_p = Path(args.provenance).resolve() if args.provenance else (bib_p.parent / "bib_provenance.json")
+        summary = rebuild_bib_file(
+            bib_p,
+            prov_p,
+            max_workers=max(1, args.workers),
+            only_preprints=args.only_preprints,
+            mega_author_threshold=max(0, args.mega_author_threshold),
+            keep_version=args.keep_version,
+        )
+        placeholders = [(ck, src, info) for ck, src, info in summary if src == "manual_placeholder"]
+        print(f"[OK] Rebuilt {len(summary)} BibTeX entries ({len(summary) - len(placeholders)} official, {len(placeholders)} placeholder) -> {bib_p}")
+        if placeholders:
+            print("\n[ACTION NEEDED] Replace the following placeholder(s) in references.bib with Google Scholar BibTeX:")
+            for ck, _, info in placeholders:
+                print(f"  * {ck:26s} -> {info}")
+        return 0
 
     if args.subcmd == "verify":
         bib_p = Path(args.bib).resolve()

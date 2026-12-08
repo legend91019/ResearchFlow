@@ -45,7 +45,7 @@ description: Stage 8 of ResearchFlow Paper Synthesis. Dispatches an isolated Wri
        --bib workspaces/<project>/paper/references.bib \
        --id "<arxiv_id_or_doi_or_exact_title>"
      ```
-   - 确认所有拟用文献均已写入 `paper/references.bib`、`paper/bib_provenance.json` 以及自动生成的**单行极简速查表 `paper/cite_keys.md`**（后续排大纲与 Stage 9 写正文时直接查阅轻量的 `paper/cite_keys.md`，**无需把数百行 `references.bib` 原始块整文件塞入上下文**）。
+   - 确认所有拟用文献均已写入 `paper/references.bib`、`paper/bib_provenance.json` 以及自动生成的**单行极简速查表 `paper/cite_keys.md`**（`bib_tool.py` 优先直取 ACL / NeurIPS / PMLR / DOI / OpenReview / arXiv 官方原生 `.bib` 且拒绝误升 Workshop；若个别百人作者团队报告或超时条目生成 `PLACEHOLDER_GOOGLE_SCHOLAR` 占位符，提示用户贴入 Google Scholar `.bib` 并用 `% [manual_bib]` 标记［勿在 `.bib` 条目外写 `% @...`］。后续排大纲与 Stage 9 写正文时直接查阅轻量的 `paper/cite_keys.md`，**无需把数百行 `references.bib` 原始块整文件塞入上下文**）。
 
 ---
 

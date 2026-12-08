@@ -1,18 +1,25 @@
 #!/usr/bin/env python3
-"""Deterministic LaTeX paper fidelity, anti-desk-reject style lock & compilation audit CLI.
+"""Deterministic LaTeX paper fidelity, anti-desk-reject style lock, snapshot/promote & compilation audit CLI.
 
-Capabilities for ResearchFlow Stage 8–10:
+Capabilities for ResearchFlow Stage 8–11:
 1. Template Initialization (`init-template`):
    Copies built-in conference templates (`templates/latex/<venue>/`) or custom user templates into
    `workspaces/<project>/paper/`, installs `AGENTS.md` layout redlines, and writes `.template_lock.json`
    with SHA-256 hashes of all `.sty / .cls / .bst` style files.
-2. Deterministic 6-Gate Paper Audit (`audit`):
+2. Bounded-Disk Revision Snapshots & Atomic Promotion (`snapshot` / `promote`):
+   - `snapshot`: Saves lightweight `.tex` / `.bib` sources + 1 baseline `main.pdf` (`< 3–5 MB`, skipping
+     `page_previews/*.png`, `.sty`, and build logs) into `paper_snapshots/<tag>/` with rolling `max_keep=2`.
+   - `promote`: Atomically promotes viewer-safe `main_rev.pdf` -> `main.pdf` (and `main_rev.bbl` -> `main.bbl`),
+     cleaning up all `main_rev.*` temporary build files and optionally pruning `paper_snapshots/`.
+3. Deterministic 6-Gate Paper Audit (`audit`, supporting `--jobname main_rev`):
    - Gate 1 (Style & Anti-Desk-Reject Lock): Verifies `.sty/.cls/.bst` SHA-256 hashes and blocks
      negative `\\vspace{-...}`, `\\baselinestretch` squeezing, unauthorized `geometry`, or margin hacks.
-   - Gate 2 (`% @evidence` Numeric Provenance): Verifies LaTeX inline evidence tags (including `mean \\pm std`
-     table cells) against raw JSON experiment outputs.
+   - Gate 2 (`% @evidence` Numeric Provenance & Gate 2B 4-Way Cross-Artifact Numeric Consistency):
+     Verifies `% @evidence` tags against raw JSONs, plus checks (A) untagged empirical decimal metrics in prose,
+     (B) unfootnoted aggregation-scope mixing inside the same table column, (C) `\\cref{tab:...}` prose-to-table
+     value mismatches, and (D) stale embedded empirical numbers inside vector figure PDFs.
    - Gate 3 (Leak & Cliché Hygiene): Blocks leftover placeholders (`TODO`/`TBD`), leaked internal pipeline
-     jargon (`Gate 0`, `Stage 7B`, `ledger.jsonl`, `Baseline-Clean`), and excessive AI boilerplate words.
+     jargon (`Gate 0`, `Stage 7B`, `ledger.jsonl`, `10_revision_ledger.md`), and excessive AI boilerplate words.
    - Gate 4 (Graphics Asset & Vector-First Check): Validates all `\\includegraphics` targets and headers.
    - Gate 5 (4-Step Compilation & `.log`/`.blg` Diagnostics): Runs `pdflatex -> bibtex -> pdflatex x2`
      (auto-handling Windows MiKTeX headless flags), blocking undefined `[?]` refs/citations and severe
@@ -21,7 +28,7 @@ Capabilities for ResearchFlow Stage 8–10:
      from `.aux` to enforce venue main-body page limits (excluding References & Appendix) and optionally
      rasterizes PDF pages to PNG via `pdftoppm` for multimodal visual inspection.
 
-Zero third-party dependencies required (Python 3.10+ standard library only).
+Zero third-party dependencies required (Python 3.10+ standard library; optional `pymupdf` enhances compressed PDF text extraction).
 """
 
 from __future__ import annotations
@@ -38,6 +45,7 @@ import shutil
 import subprocess
 import sys
 from typing import Any
+import zlib
 
 try:
     from scripts.audit_exp import check_figure_binary, resolve_json_keypath
@@ -71,7 +79,11 @@ INTERNAL_JARGON_PATTERNS: list[tuple[str, re.Pattern[str]]] = [
     ("Workspace state filename leak", re.compile(r"\b(?:0[1-9]|1[0-9])_[a-z_]+\.md\b")),
     (
         "Experiment/review harness filename leak",
-        re.compile(r"\b(?:ledger\.jsonl|exp_manifest\.json|audit_lock\.json|eval_harness\.py|external_reviews\.md)\b"),
+        re.compile(
+            r"\b(?:ledger\.jsonl|exp_manifest\.json|stage2_manifest\.json|audit_lock\.json|"
+            r"eval_harness\.py|external_reviews(?:_v\d+)?\.md|paper_review_v\d+\.md|"
+            r"10_revision_ledger\.md|stage2_plan\.md|duizhao\.md)\b"
+        ),
     ),
     ("Internal Baseline-Clean label", re.compile(r"\bBaseline-Clean\b")),
 ]
@@ -102,6 +114,7 @@ class PaperAuditReport:
     passed: bool
     venue: str = "unknown"
     main_tex: str = "main.tex"
+    jobname: str = "main"
     compiled: bool = False
     pdf_exists: bool = False
     total_pages: int = 0
@@ -198,6 +211,192 @@ def init_paper_template(
     lock_path = paper_dir / ".template_lock.json"
     lock_path.write_text(json.dumps(lock_payload, indent=2) + "\n", encoding="utf-8")
     return lock_path
+
+
+# ---------------- Bounded-Disk Revision Snapshots & Promotion ----------------
+
+_PREVIEW_TEMP_EXTS: tuple[str, ...] = (
+    ".pdf",
+    ".aux",
+    ".bbl",
+    ".blg",
+    ".log",
+    ".out",
+    ".toc",
+    ".lof",
+    ".lot",
+    ".nav",
+    ".snm",
+    ".vrb",
+    ".fls",
+    ".fdb_latexmk",
+    ".synctex.gz",
+)
+
+
+def snapshot_paper_baseline(
+    paper_dir: Path,
+    snapshots_root: Path,
+    *,
+    tag: str = "",
+    main_tex: str = "main.tex",
+    max_keep: int = 2,
+) -> dict[str, Any]:
+    """Save lightweight `.tex`/`.bib` sources + 1 baseline PDF (`< 3-5 MB`) with rolling `max_keep` retention."""
+    if not paper_dir.is_dir():
+        raise FileNotFoundError(f"Paper directory does not exist: {paper_dir}")
+
+    snapshots_root.mkdir(parents=True, exist_ok=True)
+    clean_tag = re.sub(r"[^A-Za-z0-9_.\-]+", "_", tag.strip()) if tag and tag.strip() else ""
+    if not clean_tag:
+        existing_rounds = [
+            int(m.group(1))
+            for d in snapshots_root.iterdir()
+            if d.is_dir() and (m := re.fullmatch(r"round(\d+)", d.name))
+        ]
+        next_idx = (max(existing_rounds) + 1) if existing_rounds else 1
+        clean_tag = f"round{next_idx}"
+
+    dest_dir = snapshots_root / clean_tag
+    if dest_dir.exists():
+        shutil.rmtree(dest_dir)
+    dest_dir.mkdir(parents=True, exist_ok=True)
+
+    copied_rels: list[str] = []
+    total_bytes = 0
+
+    for tf in collect_tex_files(paper_dir):
+        rel = tf.relative_to(paper_dir)
+        out_p = dest_dir / rel
+        out_p.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(tf, out_p)
+        copied_rels.append(rel.as_posix())
+        total_bytes += out_p.stat().st_size
+
+    for extra_name in ("references.bib", "cite_keys.md", "bib_provenance.json", ".template_lock.json"):
+        src_extra = paper_dir / extra_name
+        if src_extra.is_file():
+            out_p = dest_dir / extra_name
+            shutil.copy2(src_extra, out_p)
+            copied_rels.append(extra_name)
+            total_bytes += out_p.stat().st_size
+
+    stem = Path(main_tex).stem
+    pdf_src = paper_dir / f"{stem}.pdf"
+    pdf_sha = ""
+    if pdf_src.is_file():
+        pdf_out = dest_dir / pdf_src.name
+        shutil.copy2(pdf_src, pdf_out)
+        pdf_sha = sha256_file(pdf_out)
+        copied_rels.append(pdf_src.name)
+        total_bytes += pdf_out.stat().st_size
+
+    existing_seqs = []
+    for d in snapshots_root.iterdir():
+        meta_f = d / "snapshot_meta.json"
+        if d.is_dir() and meta_f.is_file():
+            try:
+                existing_seqs.append(int(json.loads(meta_f.read_text(encoding="utf-8")).get("seq", 0)))
+            except Exception:
+                pass
+    next_seq = (max(existing_seqs) + 1) if existing_seqs else 1
+
+    meta = {
+        "tag": clean_tag,
+        "seq": next_seq,
+        "created_at": datetime.now(timezone.utc).isoformat(),
+        "main_pdf_sha256": pdf_sha,
+        "file_count": len(copied_rels),
+        "total_bytes": total_bytes,
+        "files": copied_rels,
+    }
+    (dest_dir / "snapshot_meta.json").write_text(json.dumps(meta, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+
+    pruned_tags: list[str] = []
+    if max_keep >= 1:
+        snap_dirs: list[tuple[int, float, Path]] = []
+        for d in snapshots_root.iterdir():
+            if not d.is_dir():
+                continue
+            seq_val = 0
+            meta_f = d / "snapshot_meta.json"
+            if meta_f.is_file():
+                try:
+                    seq_val = int(json.loads(meta_f.read_text(encoding="utf-8")).get("seq", 0))
+                except Exception:
+                    seq_val = 0
+            snap_dirs.append((seq_val, d.stat().st_mtime, d))
+        snap_dirs.sort(key=lambda item: (item[0], item[1]))
+        while len(snap_dirs) > max_keep:
+            _, _, oldest_dir = snap_dirs.pop(0)
+            pruned_tags.append(oldest_dir.name)
+            shutil.rmtree(oldest_dir)
+
+    return {
+        "snapshot_dir": dest_dir.as_posix(),
+        "tag": clean_tag,
+        "file_count": len(copied_rels),
+        "total_bytes": total_bytes,
+        "main_pdf_sha256": pdf_sha,
+        "pruned_snapshots": pruned_tags,
+    }
+
+
+def promote_revision_build(
+    paper_dir: Path,
+    *,
+    from_jobname: str = "main_rev",
+    to_stem: str = "main",
+    snapshots_root: Path | None = None,
+    prune_snapshots: bool = False,
+) -> dict[str, Any]:
+    """Promote `<from_jobname>.pdf` -> `<to_stem>.pdf`, remove `<from_jobname>.*` temp files, and optionally prune snapshots."""
+    src_stem = from_jobname.strip()
+    dst_stem = to_stem.strip()
+    if not src_stem or not dst_stem or src_stem == dst_stem:
+        raise ValueError(f"`from_jobname` ({src_stem!r}) and `to_stem` ({dst_stem!r}) must be distinct non-empty stems.")
+
+    src_pdf = paper_dir / f"{src_stem}.pdf"
+    if not src_pdf.is_file():
+        raise FileNotFoundError(f"Preview PDF not found: {src_pdf}")
+
+    dst_pdf = paper_dir / f"{dst_stem}.pdf"
+    try:
+        shutil.copy2(src_pdf, dst_pdf)
+    except OSError as exc:
+        raise RuntimeError(
+            f"Cannot overwrite `{dst_pdf.name}` (likely locked open in a desktop PDF viewer). "
+            f"Close the PDF viewer and re-run `promote` (`{src_pdf.name}` has been preserved)."
+        ) from exc
+
+    src_bbl = paper_dir / f"{src_stem}.bbl"
+    if src_bbl.is_file():
+        try:
+            shutil.copy2(src_bbl, paper_dir / f"{dst_stem}.bbl")
+        except OSError:
+            pass
+
+    removed_temp: list[str] = []
+    for ext in _PREVIEW_TEMP_EXTS:
+        cand = paper_dir / f"{src_stem}{ext}"
+        if cand.is_file():
+            try:
+                cand.unlink()
+                removed_temp.append(cand.name)
+            except OSError:
+                pass
+
+    snapshots_pruned = False
+    if prune_snapshots and snapshots_root is not None and snapshots_root.is_dir():
+        shutil.rmtree(snapshots_root)
+        snapshots_pruned = True
+
+    return {
+        "promoted_pdf": dst_pdf.as_posix(),
+        "promoted_sha256": sha256_file(dst_pdf),
+        "cleaned_temp_files": removed_temp,
+        "snapshots_pruned": snapshots_pruned,
+    }
 
 
 # ---------------- Deterministic Static Gates ----------------
@@ -336,7 +535,19 @@ def check_hygiene_and_cliches(tex_files: list[Path], paper_dir: Path) -> tuple[i
 
     for tf in tex_files:
         rel_tf = tf.relative_to(paper_dir).as_posix()
-        stripped = strip_tex_comments(tf.read_text(encoding="utf-8", errors="replace"))
+        raw_text = tf.read_text(encoding="utf-8", errors="replace")
+        raw_lines = raw_text.splitlines()
+        for lno, raw_line in enumerate(raw_lines, 1):
+            if not raw_line.lstrip().startswith("%"):
+                if re.search(r"(?<!\\)\(\s+[+-]?(?:\d|\\|\$).*%[ \t]*@evidence:", raw_line):
+                    warnings.append(
+                        f"Whitespace right after `(` on `@evidence` line in `{rel_tf}:L{lno}` renders a stray space `( ...`; remove space after `(`."
+                    )
+                elif re.search(r"(?<!\\)\(\s*$", raw_line) and lno < len(raw_lines) and "@evidence:" in raw_lines[lno]:
+                    warnings.append(
+                        f"Unescaped newline after `(` before `@evidence` line at `{rel_tf}:L{lno}` renders a stray space `( ...`; end line with `(%`."
+                    )
+        stripped = strip_tex_comments(raw_text)
         for lno, line in enumerate(stripped.splitlines(), 1):
             for label, pat in PLACEHOLDER_PATTERNS:
                 if pat.search(line):
@@ -381,7 +592,7 @@ def check_hygiene_and_cliches(tex_files: list[Path], paper_dir: Path) -> tuple[i
     return len(cliche_hits), errors, warnings
 
 
-def check_tex_graphics(tex_files: list[Path], paper_dir: Path) -> tuple[int, list[str], list[str]]:
+def check_tex_graphics(tex_files: list[Path], paper_dir: Path) -> tuple[int, list[Path], list[str], list[str]]:
     errors: list[str] = []
     warnings: list[str] = []
     checked = 0
@@ -399,6 +610,7 @@ def check_tex_graphics(tex_files: list[Path], paper_dir: Path) -> tuple[int, lis
                     gpaths.append(cand_dir)
 
     seen_files: set[Path] = set()
+    ordered_figs: list[Path] = []
     for tf in tex_files:
         rel_tf = tf.relative_to(paper_dir).as_posix()
         stripped = strip_tex_comments(tf.read_text(encoding="utf-8", errors="replace"))
@@ -423,6 +635,7 @@ def check_tex_graphics(tex_files: list[Path], paper_dir: Path) -> tuple[int, lis
 
                 if resolved_fig not in seen_files:
                     seen_files.add(resolved_fig)
+                    ordered_figs.append(resolved_fig)
                     if resolved_fig.suffix.lower() in {".pdf", ".png"}:
                         errors.extend(check_figure_binary(resolved_fig))
                     if resolved_fig.suffix.lower() == ".png":
@@ -432,7 +645,282 @@ def check_tex_graphics(tex_files: list[Path], paper_dir: Path) -> tuple[int, lis
                                 f"Raster PNG `{resolved_fig.name}` linked at `{rel_tf}:L{lno}` while vector `{vec_alt.name}` exists (prefer vector PDF)."
                             )
 
-    return checked, errors, warnings
+    return checked, ordered_figs, errors, warnings
+
+
+# ---------------- Gate 2B: 4-Way Cross-Artifact Numeric & Scope Consistency ----------------
+
+_SKIP_PROSE_ENVS = {
+    "equation",
+    "equation*",
+    "align",
+    "align*",
+    "gather",
+    "gather*",
+    "multline",
+    "multline*",
+    "algorithm",
+    "algorithmic",
+    "tikzpicture",
+    "lstlisting",
+    "verbatim",
+    "tabular",
+    "tabular*",
+    "tabularx",
+}
+_EMPIRICAL_UNIT_FLOAT_RE = re.compile(
+    r"(?<![A-Za-z0-9_.\^=<>])([+-]?\d+\.\d+)\s*(\\%|%|pp\b|ms\b|GiB\b|MiB\b|\\times\b|×)"
+)
+_ROUND_CAP_VALUES = {0.0, 24.0, 48.0, 50.0, 80.0, 95.0, 99.0, 100.0}
+_FOOTNOTE_CELL_RE = re.compile(r"(?:\\dagger|†|\\ddagger|‡|\\tnote|\\textsuperscript|\^\*|\$\^\*\s*\$)")
+_MULTI_ORDER_RE = re.compile(r"(?:^|[._\-])(o456|orders456|o123|orders123|3order|multi_order|all_orders)(?:[._\-]|$)")
+_SINGLE_ORDER_RE = re.compile(r"(?:^|[._\-])(o[1-9]_only|order[1-9](?:_only)?|single_order)(?:[._\-]|$)")
+_BENCH_TOKEN_RE = re.compile(r"(?:^|[._\-/])(stdcl|std_cl|long15|15task|task15|trace)(?:[._\-/]|$)")
+
+
+def _extract_pdf_visible_text(pdf_path: Path) -> str:
+    """Extract visible text from a vector PDF figure (`pymupdf` primary, stdlib `zlib` stream fallback)."""
+    try:
+        import pymupdf  # type: ignore[import-not-found]
+
+        with pymupdf.open(pdf_path) as doc:
+            extracted = "\n".join(page.get_text("text") for page in doc)
+            if extracted.strip():
+                return extracted
+    except Exception:
+        pass
+
+    raw = pdf_path.read_bytes()
+    chunks: list[str] = []
+    for m in re.finditer(rb"stream\r?\n(.*?)\r?\nendstream", raw, re.S):
+        stream_bytes = m.group(1)
+        decoded = stream_bytes
+        try:
+            decoded = zlib.decompress(stream_bytes)
+        except Exception:
+            pass
+        txt = decoded.decode("latin-1", errors="ignore")
+        for lit in re.findall(r"\(([^()]*)\)", txt):
+            chunks.append(lit)
+    return " ".join(chunks)
+
+
+def _norm_bench_token(tok: str) -> str:
+    if tok in {"std_cl", "stdcl"}:
+        return "stdcl"
+    if tok in {"long15", "15task", "task15"}:
+        return "long15"
+    return tok
+
+
+def check_cross_artifact_numeric_consistency(
+    tex_files: list[Path],
+    paper_dir: Path,
+    included_figs: list[Path],
+) -> list[str]:
+    """Gate 2B: Catch untagged empirical floats, table-column scope mixes, wrong `\\cref{tab:...}`, and stale figure PDF numbers."""
+    warnings: list[str] = []
+
+    # Pre-index table labels -> decimal float strings appearing in that table block/file, and collect all manuscript decimals
+    table_label_numbers: dict[str, set[str]] = {}
+    all_manuscript_floats: list[float] = []
+
+    for tf in tex_files:
+        raw_text = tf.read_text(encoding="utf-8", errors="replace")
+        stripped = strip_tex_comments(raw_text)
+        no_commas = re.sub(r"(?<=\d),(?=\d{3}\b)", "", stripped)
+        for d_str in re.findall(r"\b\d+\.\d+\b", no_commas):
+            try:
+                all_manuscript_floats.append(float(d_str))
+            except ValueError:
+                pass
+
+        # Index `\begin{table*?}` blocks first; fall back to whole file for standalone `tables/*.tex`
+        blocks = list(re.finditer(r"\\begin\{table\*?\}(.*?)\\end\{table\*?\}", no_commas, re.S))
+        if blocks:
+            for bm in blocks:
+                btxt = bm.group(1)
+                nums_in_block = set(re.findall(r"\b\d+\.\d+\b", btxt))
+                for lbl in re.findall(r"\\label\{(tab:[^}]+)\}", btxt):
+                    table_label_numbers.setdefault(lbl.strip(), set()).update(nums_in_block)
+        for lbl in re.findall(r"\\label\{(tab:[^}]+)\}", no_commas):
+            if lbl.strip() not in table_label_numbers:
+                table_label_numbers[lbl.strip()] = set(re.findall(r"\b\d+\.\d+\b", no_commas))
+
+    # Check A (Untagged empirical prose floats), Check B (Table column scope mix), Check C (`\cref{tab:...}` value target)
+    untagged_hits: list[str] = []
+
+    for tf in tex_files:
+        rel_tf = tf.relative_to(paper_dir).as_posix()
+        is_table_file = rel_tf.startswith("tables/")
+        raw_lines = tf.read_text(encoding="utf-8", errors="replace").splitlines()
+
+        env_stack: list[str] = []
+        in_table_float = False
+        col_offset = 0
+        tabular_id = 0
+        # (tabular_id, col_idx) -> list of (lno, has_footnote, order_scope, bench_scope)
+        col_scopes: dict[tuple[int, int], list[tuple[int, bool, str, str]]] = {}
+
+        for idx, raw_line in enumerate(raw_lines):
+            lno = idx + 1
+            stripped_line = strip_tex_comments(raw_line)
+
+            for m_beg in re.finditer(r"\\begin\{([^}]+)\}", stripped_line):
+                ename = m_beg.group(1).strip()
+                if ename in {"table", "table*"}:
+                    in_table_float = True
+                if ename in {"tabular", "tabular*", "tabularx"}:
+                    tabular_id += 1
+                    col_offset = 0
+                if ename in _SKIP_PROSE_ENVS:
+                    env_stack.append(ename)
+
+            ev_m = LATEX_EVIDENCE_RE.match(raw_line)
+            in_tabular = is_table_file or any(e in {"tabular", "tabular*", "tabularx"} for e in env_stack)
+
+            # Check B: Track `% @evidence` column scopes inside tables
+            if in_tabular and ev_m:
+                code_prefix = ev_m.group(1)
+                ev_target = f"{ev_m.group(2).strip()}#{ev_m.group(3).strip()}".lower()
+                cells_on_line = re.split(r"(?<!\\)&", code_prefix)
+                cell_col = col_offset + len(cells_on_line) - 1
+                target_cell = cells_on_line[-1]
+                has_fn = _FOOTNOTE_CELL_RE.search(target_cell) is not None
+
+                ord_scope = ""
+                if _MULTI_ORDER_RE.search(ev_target):
+                    ord_scope = "multi_order"
+                elif _SINGLE_ORDER_RE.search(ev_target):
+                    ord_scope = "single_order"
+
+                bm_m = _BENCH_TOKEN_RE.search(ev_target)
+                bench_scope = _norm_bench_token(bm_m.group(1)) if bm_m else ""
+
+                col_scopes.setdefault((tabular_id, cell_col), []).append((lno, has_fn, ord_scope, bench_scope))
+
+            if in_tabular:
+                col_offset += len(re.findall(r"(?<!\\)&", stripped_line))
+                if re.search(r"\\\\(?:\s*\[[^\]]*\])?", stripped_line):
+                    col_offset = 0
+
+            # Check C: Prose `% @evidence` decimal value vs `\cref{tab:...}` on current/adjacent sentence lines
+            if not is_table_file and not in_table_float and not env_stack and ev_m:
+                code_no_comma = re.sub(r"(?<=\d),(?=\d{3}\b)", "", ev_m.group(1))
+                cleaned_prefix = re.sub(r"\\(?:cite\w*|ref|eqref|cref|Cref|label)\{[^}]*\}", " ", code_no_comma)
+                ev_floats = re.findall(r"\b\d+\.\d+\b", cleaned_prefix)
+                if ev_floats:
+                    shown_str = ev_floats[-1]
+                    win_lines = [stripped_line]
+                    if idx > 0 and raw_lines[idx - 1].strip():
+                        win_lines.insert(0, strip_tex_comments(raw_lines[idx - 1]))
+                    if idx + 1 < len(raw_lines) and raw_lines[idx + 1].strip():
+                        win_lines.append(strip_tex_comments(raw_lines[idx + 1]))
+                    window_txt = " ".join(win_lines)
+                    cited_tabs: list[str] = []
+                    for cm in re.finditer(r"\\(?:cref|Cref|ref|autoref)\{([^}]+)\}", window_txt):
+                        for tok in cm.group(1).split(","):
+                            t_clean = tok.strip()
+                            if t_clean.startswith("tab:") and t_clean in table_label_numbers:
+                                cited_tabs.append(t_clean)
+                    if cited_tabs and not any(shown_str in table_label_numbers[tl] for tl in cited_tabs):
+                        matching_other = sorted(
+                            tl for tl, nums in table_label_numbers.items() if shown_str in nums and tl not in cited_tabs
+                        )
+                        if matching_other:
+                            warnings.append(
+                                f"Cross-reference table mismatch at `{rel_tf}:L{lno}`: value `{shown_str}` is absent from cited "
+                                f"`{', '.join(cited_tabs)}` (found in `{', '.join(matching_other)}`)."
+                            )
+
+            # Check A: Untagged empirical decimal floats with units in prose & captions
+            if not is_table_file and not env_stack and not ev_m and stripped_line.strip():
+                scrubbed = re.sub(r"(?<=\d),(?=\d{3}\b)", "", stripped_line)
+                scrubbed = re.sub(
+                    r"\\(?:cite\w*|ref|eqref|cref|Cref|label|hspace\*?|vspace\*?)\{[^}]*\}|\[[^\]]*(?:width|height|scale|trim)[^\]]*\]",
+                    " ",
+                    scrubbed,
+                )
+                for um in _EMPIRICAL_UNIT_FLOAT_RE.finditer(scrubbed):
+                    val_f = abs(float(um.group(1)))
+                    unit_s = um.group(2)
+                    if val_f in _ROUND_CAP_VALUES and unit_s in {"GiB", "MiB", "%", r"\%"}:
+                        continue
+                    untagged_hits.append(f"`{um.group(1)}{unit_s}` ({rel_tf}:L{lno})")
+
+            for m_end in re.finditer(r"\\end\{([^}]+)\}", stripped_line):
+                ename = m_end.group(1).strip()
+                if ename in {"table", "table*"}:
+                    in_table_float = False
+                if ename in env_stack:
+                    env_stack.remove(ename)
+
+        # Evaluate Check B column scope majorities for this file
+        for (_, col_idx), entries in sorted(col_scopes.items()):
+            if len(entries) < 3:
+                continue
+            for axis_idx, axis_name in ((2, "order aggregation"), (3, "benchmark")):
+                counts: dict[str, int] = {}
+                for item in entries:
+                    tok = item[axis_idx]
+                    if tok:
+                        counts[tok] = counts.get(tok, 0) + 1
+                if len(counts) < 2:
+                    continue
+                maj_tok, maj_cnt = max(counts.items(), key=lambda kv: kv[1])
+                if maj_cnt < 2:
+                    continue
+                for row_lno, has_fn, ord_s, ben_s in entries:
+                    cur_tok = ord_s if axis_idx == 2 else ben_s
+                    if cur_tok and cur_tok != maj_tok and counts[cur_tok] < maj_cnt and not has_fn:
+                        warnings.append(
+                            f"Table column {axis_name} scope mix at `{rel_tf}:L{row_lno}` (col {col_idx + 1}): "
+                            f"binds `{cur_tok}` without a footnote marker (`†`/`‡`/`*`) while {maj_cnt} sibling rows bind `{maj_tok}`."
+                        )
+
+    if untagged_hits:
+        preview = ", ".join(untagged_hits[:8])
+        more = f" (+{len(untagged_hits) - 8} more)" if len(untagged_hits) > 8 else ""
+        warnings.append(
+            f"Untagged empirical metric float(s) in prose/captions without `% @evidence:` ({len(untagged_hits)} hit(s)): "
+            f"{preview}{more}. Bind derived numbers to `paper_numbers.json` to prevent memory/edit drift."
+        )
+
+    # Check D: Vector figure PDF embedded empirical number drift check
+    for fig_p in included_figs:
+        if fig_p.suffix.lower() != ".pdf" or not fig_p.is_file():
+            continue
+        fig_txt = _extract_pdf_visible_text(fig_p)
+        if not fig_txt.strip():
+            continue
+        fig_txt_clean = re.sub(r"(?<=\d),(?=\d{3}\b)", "", fig_txt)
+        cand_tokens: list[tuple[str, float]] = []
+        for rm in re.finditer(r"(?<![A-Za-z0-9_.])(\d+\.\d+)\s*[–\-~]\s*(\d+\.\d+)\s*(%|pp\b|MiB\b|GiB\b|ms\b|×|x\b)", fig_txt_clean):
+            cand_tokens.append((f"{rm.group(1)}{rm.group(3)}", float(rm.group(1))))
+            cand_tokens.append((f"{rm.group(2)}{rm.group(3)}", float(rm.group(2))))
+        for sm in re.finditer(r"(?<![A-Za-z0-9_.])(\d+\.\d+)\s*(%|pp\b|MiB\b|GiB\b|ms\b|×|x\b)", fig_txt_clean):
+            cand_tokens.append((f"{sm.group(1)}{sm.group(2)}", float(sm.group(1))))
+
+        stale_in_fig: list[str] = []
+        seen_tok: set[str] = set()
+        for disp_tok, fval in cand_tokens:
+            if disp_tok in seen_tok:
+                continue
+            seen_tok.add(disp_tok)
+            # Ignore round axis tick labels like 0.0%, 20.0%, 50.0%, 100.0%, 1.0x, 2.0x
+            if fval == int(fval) and (int(fval) % 5 == 0 or int(fval) in {1, 2, 3, 4}):
+                continue
+            if not any(abs(fval - mval) <= 0.051 for mval in all_manuscript_floats):
+                stale_in_fig.append(disp_tok)
+
+        if stale_in_fig:
+            rel_fig = fig_p.relative_to(paper_dir).as_posix() if fig_p.is_relative_to(paper_dir) else fig_p.name
+            warnings.append(
+                f"Figure `{rel_fig}` embeds empirical number(s) not found anywhere in manuscript `.tex`: "
+                f"`{', '.join(stale_in_fig[:6])}` — check for stale hardcoded diagram/plot text."
+            )
+
+    return warnings
 
 
 # ---------------- LaTeX Compilation, Log Parsing & Page Rendering ----------------
@@ -446,6 +934,7 @@ def compile_latex_four_step(
     paper_dir: Path,
     main_tex: str = "main.tex",
     timeout_sec: int = 120,
+    jobname: str = "",
 ) -> tuple[bool, list[str]]:
     """Run `pdflatex -> bibtex -> pdflatex -> pdflatex` cleanly across TeX Live and MiKTeX."""
     pdflatex_bin = shutil.which("pdflatex")
@@ -453,8 +942,10 @@ def compile_latex_four_step(
     if not pdflatex_bin:
         return False, ["`pdflatex` executable not found on PATH."]
 
-    stem = Path(main_tex).stem
+    stem = jobname.strip() if jobname and jobname.strip() else Path(main_tex).stem
     pdf_cmd = [pdflatex_bin, "-interaction=nonstopmode", "-file-line-error"]
+    if jobname and jobname.strip():
+        pdf_cmd.append(f"-jobname={stem}")
     if _is_miktex(pdflatex_bin):
         pdf_cmd.append("--enable-installer")
     pdf_cmd.append(main_tex)
@@ -628,13 +1119,15 @@ def run_paper_audit(
     *,
     workspace_dir: Path | None = None,
     main_tex: str = "main.tex",
+    jobname: str = "",
     do_compile: bool = True,
     render_pages: bool = False,
     dpi: int = 150,
     max_body_pages_override: int | None = None,
     max_hbox_pt: float = 6.0,
 ) -> PaperAuditReport:
-    rep = PaperAuditReport(passed=True, main_tex=main_tex)
+    stem = jobname.strip() if jobname and jobname.strip() else Path(main_tex).stem
+    rep = PaperAuditReport(passed=True, main_tex=main_tex, jobname=stem)
     if not paper_dir.is_dir():
         rep.errors.append(f"Paper directory does not exist: {paper_dir}")
         rep.passed = False
@@ -667,16 +1160,19 @@ def run_paper_audit(
     rep.warnings.extend(g3_warns)
 
     # Gate 4: `\includegraphics` binary asset & vector-first check
-    n_figs, g4_errs, g4_warns = check_tex_graphics(tex_files, paper_dir)
+    n_figs, included_figs, g4_errs, g4_warns = check_tex_graphics(tex_files, paper_dir)
     rep.checked_figures = n_figs
     rep.errors.extend(g4_errs)
     rep.warnings.extend(g4_warns)
 
+    # Gate 2B: 4-way cross-artifact numeric & scope consistency check
+    g2b_warns = check_cross_artifact_numeric_consistency(tex_files, paper_dir, included_figs)
+    rep.warnings.extend(g2b_warns)
+
     # Gate 5 & 6: Compilation, `.log/.blg/.aux` diagnostics, page budget & optional PNG rendering
-    stem = Path(main_tex).stem
     pdf_path = paper_dir / f"{stem}.pdf"
     if do_compile:
-        rep.compiled, comp_errs = compile_latex_four_step(paper_dir, main_tex=main_tex)
+        rep.compiled, comp_errs = compile_latex_four_step(paper_dir, main_tex=main_tex, jobname=stem)
         rep.errors.extend(comp_errs)
 
     rep.pdf_exists = pdf_path.is_file()
@@ -758,10 +1254,30 @@ def build_parser() -> argparse.ArgumentParser:
     p_init.add_argument("--max-body-pages", type=int, default=None, help="Optional override for main-body page limit.")
     p_init.add_argument("--overwrite-tex", action="store_true", help="Overwrite existing .tex skeleton files if present.")
 
+    p_snap = sub.add_parser("snapshot", help="Save a lightweight (<5 MB) round baseline snapshot with rolling max-keep retention.")
+    p_snap.add_argument("--workspace", required=True, help="Path to workspaces/<project>.")
+    p_snap.add_argument("--paper-dir", default="", help="Target paper dir (default: <workspace>/paper).")
+    p_snap.add_argument("--snapshots-dir", default="", help="Snapshots root dir (default: <workspace>/paper_snapshots).")
+    p_snap.add_argument("--tag", default="", help="Snapshot tag (default: auto-increment `round1`, `round2`, ...).")
+    p_snap.add_argument("--main-tex", default="main.tex", help="Entry TeX filename (default: main.tex).")
+    p_snap.add_argument("--max-keep", type=int, default=2, help="Max rolling snapshots to retain (default: 2).")
+
+    p_prom = sub.add_parser("promote", help="Atomically promote `main_rev.pdf` -> `main.pdf` and clean temporary preview build files.")
+    p_prom.add_argument("--workspace", required=True, help="Path to workspaces/<project>.")
+    p_prom.add_argument("--paper-dir", default="", help="Target paper dir (default: <workspace>/paper).")
+    p_prom.add_argument("--from-jobname", default="main_rev", help="Preview jobname stem to promote (default: main_rev).")
+    p_prom.add_argument("--to-stem", default="main", help="Canonical PDF/BBL stem to update (default: main).")
+    p_prom.add_argument("--prune-snapshots", action="store_true", help="Also delete `<workspace>/paper_snapshots/` upon final closure.")
+
     p_aud = sub.add_parser("audit", help="Run deterministic 6-gate audit, LaTeX compilation, and optional page rasterization.")
     p_aud.add_argument("--paper-dir", required=True, help="Path to workspaces/<project>/paper.")
     p_aud.add_argument("--workspace", default="", help="Workspace root for resolving `% @evidence:` paths (default: parent of paper-dir).")
     p_aud.add_argument("--main-tex", default="main.tex", help="Entry TeX filename inside paper-dir (default: main.tex).")
+    p_aud.add_argument(
+        "--jobname",
+        default="",
+        help="Optional pdflatex/bibtex jobname (e.g. `main_rev` to compile `main_rev.pdf` while `main.pdf` stays locked/untouched).",
+    )
     p_aud.add_argument("--skip-compile", action="store_true", help="Run static & existing-log checks without invoking pdflatex/bibtex.")
     p_aud.add_argument("--render-pages", action="store_true", help="Render compiled PDF pages to PNG via pdftoppm.")
     p_aud.add_argument("--dpi", type=int, default=150, help="DPI for pdftoppm page rendering (default: 150).")
@@ -787,6 +1303,34 @@ def main(argv: list[str] | None = None) -> int:
         print(f"[OK] Initialized `{args.venue}` template at {pdir} (style lock: {lock_file.name})")
         return 0
 
+    if args.subcmd == "snapshot":
+        ws = Path(args.workspace).resolve()
+        pdir = Path(args.paper_dir).resolve() if args.paper_dir else (ws / "paper")
+        sroot = Path(args.snapshots_dir).resolve() if args.snapshots_dir else (ws / "paper_snapshots")
+        info = snapshot_paper_baseline(
+            pdir,
+            sroot,
+            tag=args.tag,
+            main_tex=args.main_tex,
+            max_keep=max(1, args.max_keep),
+        )
+        print(json.dumps(info, indent=2, ensure_ascii=False))
+        return 0
+
+    if args.subcmd == "promote":
+        ws = Path(args.workspace).resolve()
+        pdir = Path(args.paper_dir).resolve() if args.paper_dir else (ws / "paper")
+        sroot = ws / "paper_snapshots"
+        info = promote_revision_build(
+            pdir,
+            from_jobname=args.from_jobname,
+            to_stem=args.to_stem,
+            snapshots_root=sroot,
+            prune_snapshots=args.prune_snapshots,
+        )
+        print(json.dumps(info, indent=2, ensure_ascii=False))
+        return 0
+
     if args.subcmd == "audit":
         pdir = Path(args.paper_dir).resolve()
         ws = Path(args.workspace).resolve() if args.workspace else pdir.parent.resolve()
@@ -794,6 +1338,7 @@ def main(argv: list[str] | None = None) -> int:
             pdir,
             workspace_dir=ws,
             main_tex=args.main_tex,
+            jobname=args.jobname,
             do_compile=not args.skip_compile,
             render_pages=args.render_pages,
             dpi=args.dpi,
